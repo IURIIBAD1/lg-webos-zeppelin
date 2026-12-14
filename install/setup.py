@@ -11,8 +11,8 @@ JS=ID+'.service'
 APP=PALM/'applications'/ID
 SVC=PALM/'services'/JS
 PKG=PALM/'packages'/ID
-BACK=HOME/'zeppelin-pro-backup-before-2.1.1'
-VERSION='2.1.1'
+BACK=HOME/'zeppelin-pro-backup-before-2.2.0'
+VERSION='2.2.0'
 os.umask(0o077)
 def run(*a):
     subprocess.run(list(map(str,a)),check=True,timeout=50)
@@ -70,7 +70,7 @@ def prepare():
         h=INIT/name
         if os.path.lexists(h) and (not h.is_symlink() or os.readlink(h)!=str(ROOT/file)):raise RuntimeError('Unexpected hook '+name)
     old=json.loads((APP/'appinfo.json').read_text()) if (APP/'appinfo.json').is_file() else {}
-    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0',VERSION)):raise RuntimeError('Unexpected app version')
+    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0','2.1.1','2.1.2',VERSION)):raise RuntimeError('Unexpected app version')
     if not BACK.exists():
         temp=BACK.with_name(BACK.name+'.staging')
         temp.mkdir(mode=0o700)
@@ -108,7 +108,7 @@ def activate(pair):
     if not (ROOT/'panel-token.json').exists():(ROOT/'panel-token.json').write_text(json.dumps(secrets.token_hex(32)))
     sums=[]
     for src in sorted((BASE/'runtime').iterdir()):
-        if src.suffix not in ('.sh','.py'):continue
+        if src.suffix not in ('.sh','.py','.pem'):continue
         tmp=ROOT/(src.name+'.new')
         shutil.copyfile(src,tmp)
         tmp.chmod(0o700 if src.suffix=='.sh' else 0o600)
@@ -154,6 +154,62 @@ def install():
             return
         time.sleep(.4)
     raise RuntimeError('app readback failed')
+def upgrade():
+    """Signed TV update. Preserve pairing, auth, volume and startup policy."""
+    global BACK
+    verify_files()
+    if BACK.exists():
+        BACK=BACK.with_name(BACK.name+'-'+str(time.time_ns()))
+    prepare()
+    previous=BACK/'runtime'
+    if not (BACK/'previous.ipk').is_file() or not (previous/'panel-token.json').is_file():
+        raise RuntimeError('missing backup')
+    pack()
+    live=Path('/tmp/zeppelin-pcm24-run/supervisor.json')
+    running=live.is_file()
+    sources=sorted((BASE/'runtime').iterdir())
+    sums=''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in sources)
+    def replace(name,data):
+        temp=ROOT/(name+'.upgrade')
+        with temp.open('xb') as f:f.write(data)
+        temp.chmod(0o700 if name.endswith('.sh') else 0o600)
+        os.replace(temp,ROOT/name)
+
+    if running:
+        run('/usr/bin/python3','-B',ROOT/'manager.py','stop')
+    if live.exists() or (ROOT/'restore.json').exists():
+        raise RuntimeError('output not restored')
+    try:
+        for p in sources:replace(p.name,p.read_bytes())
+        replace('SHA256SUMS',sums.encode())
+        install()
+        restart_panel()
+    except Exception:
+        for name in [p.name for p in sources]+['SHA256SUMS']:
+            if (previous/name).is_file():replace(name,(previous/name).read_bytes())
+            else:(ROOT/name).unlink(missing_ok=True)
+        try:
+            if not (APP/'appinfo.json').exists() or (APP/'appinfo.json').read_bytes()==(BASE/'app/appinfo.json').read_bytes():
+                restore_ipk(BACK/'previous.ipk')
+        finally:
+            restart_panel()
+        raise
+    finally:
+        if running and not (ROOT/'restore.json').exists():run(ROOT/'start.sh','manual')
+
+
+def restore_ipk(path):
+    payload=json.dumps(dict(id=ID,ipkUrl=str(path),subscribe=True))
+    subprocess.run(['luna-send-pub','-n','1','luna://com.webos.appInstallService/dev/install',payload],
+                   stdout=subprocess.DEVNULL,timeout=12,check=True)
+    for _ in range(50):
+        try:
+            if json.loads((APP/'appinfo.json').read_text())['version']!=VERSION:return
+        except (OSError,ValueError,KeyError):pass
+        time.sleep(.4)
+    raise RuntimeError('manual rollback needed')
+
+
 def configure():
     import socket
     if len(sys.argv) not in (1,3):

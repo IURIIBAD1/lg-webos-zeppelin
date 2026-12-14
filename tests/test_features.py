@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'runtime'))
 if sys.platform == 'win32':
     sys.modules['fcntl']=types.SimpleNamespace()
+import osd, updater
 import discovery as dd
 import insights as info
 import endpoints
@@ -105,6 +106,30 @@ class Features(unittest.TestCase):
         h=info.History()
         add(1,0,age=28)
         self.assertFalse(h.summary(2)['reports'])
+
+    def test_volume_toast(self):
+        for v in (0,1,25,50):
+            self.assertIn(str(v)+' / 50',osd.level(v))
+        for v in (-1,51,None,True):
+            with self.assertRaises(ValueError):osd.level(v)
+        with patch.object(service.osd,'show') as show:
+            service.log('volume',17)
+            show.assert_called_once_with(17)
+
+    def test_update_requires_exact_offer(self):
+        with patch.object(panel.monitor,'data',{'update':{'state':'new','version':'2.3.0'}}), \
+                patch.object(updater,'launch') as launch, patch.object(updater,'state',return_value={}):
+            self.assertFalse(panel.action('install','2.3.1')['returnValue'])
+            launch.assert_not_called()
+        with patch.object(updater.tv,'call',return_value={'appId':'other'}):
+            with self.assertRaises(ValueError):updater.launch('2.3.0')
+        with self.assertRaises(ValueError):updater.launch(info.VERSION)
+
+    def test_failed_release_prevents_install(self):
+        with patch.object(info,'check_release',return_value=dict(state='current',version=info.VERSION)):
+            with self.assertRaises(ValueError):updater.apply('2.3.0')
+        with self.assertRaises(ValueError):
+            updater.AssetRedirect().redirect_request(None,None,302,'',{},'http://example.org/file')
 
     def test_release_semver(self):
         self.assertEqual(info.update_status({'tag_name':'v2.10.0'})['state'],'new')

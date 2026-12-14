@@ -8,7 +8,7 @@ from urllib.request import Request
 from discovery import DIRECT
 import tvroute as tv
 
-VERSION = '2.1.1'
+VERSION = '2.2.0'
 LATEST = 'https://api.github.com/repos/IURIIBAD1/lg-webos-zeppelin/releases/latest'
 ACTIVE = ('streaming', 'degraded')
 
@@ -141,6 +141,30 @@ class Monitor:
             self.data['update'] = result
         threading.Thread(target=run, daemon=True).start()
 
+    def automatic(self):
+        import osd
+        announced = None
+        delay = 12
+        while True:
+            time.sleep(delay)
+            delay = 60
+            try:
+                if tv.power()!='Active':
+                    continue
+                update = self.data['update']
+                if update.get('state')=='new' and announced!=update['version']:
+                    ru = self.data.get('locale','').startswith('ru')
+                    label = 'Доступно обновление' if ru else 'Update available'
+                    try:osd.toast('Zeppelin PRO  •  '+label+' '+update['version'])
+                    except Exception:pass
+                    announced=update['version']
+                interval = 900 if update.get('state')=='error' else 21600
+                if self.last_check is None or time.monotonic()-self.last_check>=interval:
+                    self.check()
+                    delay=8
+            except Exception:
+                delay=120
+
     def start(self, read, device):
         def sample():
             while True:
@@ -171,5 +195,5 @@ class Monitor:
                 except Exception:
                     self.data['network'] = {}
                 time.sleep(8)
-        for fn in (sample,poll):
+        for fn in (sample,poll,self.automatic):
             threading.Thread(target=fn,daemon=True).start()

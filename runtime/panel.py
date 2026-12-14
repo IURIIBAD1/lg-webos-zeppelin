@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import renderer as bw, tvroute as tv, manager
 from service import RUN
-import discovery, insights
+import discovery, insights, updater, osd
 monitor=insights.Monitor()
 choices=[]
 scanned=0.
@@ -28,6 +28,7 @@ def status():
     data=playback()
     config=discovery.read()
     data.update(monitor.data.copy())
+    data['installState']=updater.state().get('state','idle')
     if data.get('network',{}).get('address')!=config.get('speaker'):
         data['network']={}
     data['paired']=bool(config.get('speaker'))
@@ -73,8 +74,24 @@ def task(which):
     finally:
         event.pop('busy',None)
         gate.release()
-def action(which):
+def action(which,version=None):
     global choices
+    if which=='status':return status()
+    if updater.state().get('state') in ('download','install'):
+        return status()
+    if which=='install':
+        with command:
+            update=monitor.data['update']
+            if (update.get('state')!='new' or update.get('version')!=version
+                    or not gate.acquire(False)):
+                return dict(returnValue=False)
+            try:
+                updater.launch(version)
+                for _ in range(30):
+                    if updater.state().get('state') in ('download','install'):break
+                    time.sleep(.05)
+            finally:gate.release()
+        return status()
     if which=='updates':
         monitor.check()
         return status()
@@ -127,6 +144,8 @@ def action(which):
             if not bw.source().startswith('rtsp://'+bw.TV+':') or bw.state()!='PLAYING':
                 return dict(returnValue=False,errorText='На колонке другой источник')
             z=bw.key({'down':114,'up':115,'mute':113}[which])
+            try:osd.show(z)
+            except Exception:pass
             change={'volume':z} if type(z) is int else {'muted':z=='mute'}
             event.update(change=change,valid=time.monotonic()+3)
             (RUN/'volume.refresh').touch()
@@ -146,9 +165,15 @@ class Control(BaseHTTPRequestHandler):
     def do_POST(self):
         if not hmac.compare_digest(self.headers.get('Authorization','').encode(),self.server.token):
             self.send_error(403);return
-        if self.path not in tuple('/'+key for key in PAIRS)+('/scan','/updates','/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff'):
+        if self.path not in tuple('/'+key for key in PAIRS)+('/scan','/updates','/install','/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff'):
             self.send_error(404);return
-        try: result=action(self.path[1:])
+        try:
+            version=None
+            if self.path=='/install':
+                n=int(self.headers.get('Content-Length',0))
+                if not 0<n<=32:raise ValueError('version')
+                version=self.rfile.read(n).decode('ascii')
+            result=action(self.path[1:],version)
         except Exception:result={'returnValue':False,'errorText':'Колонка не ответила'}
         data=json.dumps(result).encode()
         self.send_response(200)

@@ -1,7 +1,7 @@
 """LG -> Zeppelin. Keep a single L24 stream through webOS app changes."""
 import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
-import discovery
+import discovery, osd
 import pcmstream, remote, renderer as bw, tvroute as tv
 
 RUN=Path('/tmp/zeppelin-pcm24-run')
@@ -37,6 +37,8 @@ def log(kind,value=''):
         last_log['remote_devices']=value
         return
     if kind=='volume':
+        try:osd.show(value)
+        except Exception:pass
         last_log['volume_action']='ok'
         last_log['volumeActions']=last_log.get('volumeActions',0)+1
         last_log['volumeTime']=int(time.time())

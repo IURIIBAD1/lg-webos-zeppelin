@@ -63,3 +63,12 @@ h2{font-size:52px;color:#fff;margin:0}#metrics{display:grid;grid-template-column
 #settings:has(#pair4) .choiceRow button,#settings:has(#pair4) #choices button{min-height:70px}
 #settings:has(#pair4) #choices{margin:22px 0}
 #settings:has(#pair4) p{margin-top:14px}
+
+#offer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(1,8,14,.91);z-index:8}
+#offer .sheet{width:1280px;padding:64px 72px}
+#offer strong{display:block;color:#79efd2;font-size:30px;margin-bottom:20px}
+#offer p{font-size:34px;line-height:1.45;color:#d1e4eb;margin-bottom:44px}
+#offer .actions{display:flex;justify-content:flex-end;gap:32px}
+#offer button{min-width:288px}
+#accept{background:#76edd4;color:#052521;border-color:#76edd4}
+#options.available:after{content:'';display:inline-block;width:17px;height:17px;margin-left:20px;border-radius:50%;background:#ffcb88}
