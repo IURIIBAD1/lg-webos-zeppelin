@@ -1,7 +1,7 @@
-name: Publish Zeppelin PRO 2.2.1
+name: Publish Zeppelin PRO 2.3.0
 on:
   push:
-    tags: ['v2.2.1']
+    tags: ['v2.3.0']
 
 permissions:
   contents: write
@@ -16,10 +16,10 @@ jobs:
         run: |
           git init -q
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --depth=1 origin refs/tags/v2.2.1:refs/tags/v2.2.1
-          git checkout -q --detach v2.2.1
+          git fetch --depth=1 origin refs/tags/v2.3.0:refs/tags/v2.3.0
+          git checkout -q --detach v2.3.0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "3f8424160dcbc133d3688ac160edfd1b47f29cddac536c4880248d4b2e811f94  SHA256SUMS" | sha256sum -c -
+          echo "627d78162a7e632feab7a54f79655b93af03c594fea13a8a20c252c5a6c1b23d  SHA256SUMS" | sha256sum -c -
           sha256sum -c SHA256SUMS
       - name: Run offline tests and build the installer
         run: |
@@ -31,20 +31,20 @@ jobs:
           node --check app/labels.js
           node --check service/service.js
           python3 -B tools/build_release.py
-          (cd dist && sha256sum -c Zeppelin-PRO-2.2.1.tar.gz.sha256)
-          cp docs/release-v2.2.1.sig dist/Zeppelin-PRO-2.2.1.tar.gz.sig
-          base64 -d dist/Zeppelin-PRO-2.2.1.tar.gz.sig > "$RUNNER_TEMP/zeppelin.der"
-          openssl dgst -sha256 -verify runtime/release.pem -signature "$RUNNER_TEMP/zeppelin.der" dist/Zeppelin-PRO-2.2.1.tar.gz
+          (cd dist && sha256sum -c Zeppelin-PRO-2.3.0.tar.gz.sha256)
+          cp docs/release-v2.3.0.sig dist/Zeppelin-PRO-2.3.0.tar.gz.sig
+          base64 -d dist/Zeppelin-PRO-2.3.0.tar.gz.sig > "$RUNNER_TEMP/zeppelin.der"
+          openssl dgst -sha256 -verify runtime/release.pem -signature "$RUNNER_TEMP/zeppelin.der" dist/Zeppelin-PRO-2.3.0.tar.gz
           check_dir="$(mktemp -d)"
-          tar -xzf dist/Zeppelin-PRO-2.2.1.tar.gz -C "$check_dir"
+          tar -xzf dist/Zeppelin-PRO-2.3.0.tar.gz -C "$check_dir"
           cmp SHA256SUMS "$check_dir/SHA256SUMS"
           (cd "$check_dir" && sha256sum -c SHA256SUMS)
       - name: Publish the tested archive and its checksum
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.2.1 >/dev/null 2>&1; then exit 0; fi
-          gh release create v2.2.1 --verify-tag --latest \
-            --title "Zeppelin PRO v2.2.1 for LG webOS" \
-            --notes-file docs/release-v2.2.1.md \
-            dist/Zeppelin-PRO-2.2.1.tar.gz dist/Zeppelin-PRO-2.2.1.tar.gz.sha256 dist/Zeppelin-PRO-2.2.1.tar.gz.sig
+          if gh release view v2.3.0 >/dev/null 2>&1; then exit 0; fi
+          gh release create v2.3.0 --verify-tag --latest \
+            --title "Zeppelin PRO v2.3.0 for LG webOS" \
+            --notes-file docs/release-v2.3.0.md \
+            dist/Zeppelin-PRO-2.3.0.tar.gz dist/Zeppelin-PRO-2.3.0.tar.gz.sha256 dist/Zeppelin-PRO-2.3.0.tar.gz.sig

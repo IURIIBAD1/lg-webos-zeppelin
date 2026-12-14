@@ -219,6 +219,10 @@ def key(code):
     except OSError:
         time.sleep(.12)
         actual=volume()
+    # A successful UPnP response can precede the HTTP volume update.
+    if actual!=dest and actual==v:
+        time.sleep(.10)
+        actual=volume()
     if actual!=dest:
         raise RuntimeError(f'volume verification: {dest} vs {actual}')
     return actual

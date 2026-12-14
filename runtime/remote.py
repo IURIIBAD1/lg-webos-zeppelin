@@ -1,7 +1,7 @@
-"""Passive volume-only Linux evdev subscriptions on the LG remote devices."""
+"""Volume listener with optional Magic Remote forwarding."""
 import array, fcntl, os, select, struct, time
 from pathlib import Path
-import renderer
+import renderer, indicator, subprocess
 
 EVENT = struct.Struct('@llHHi')
 KEYS = {113,114,115}
@@ -44,31 +44,49 @@ class Filter:
         self.last=(code,now)
         return True
 
-def listen(cancel,owned,report):
+def listen(cancel,owned,report,healthy=lambda:False):
     gate=Filter()
-    while not cancel.is_set():
-        fds=open_remotes()
-        report('remotes',len(fds))
-        try:
-            until=time.monotonic()+60
-            while fds and not cancel.is_set() and time.monotonic()<until:
-                ready,_,_=select.select(fds,[],[],.3)
-                for fd in ready:
-                    raw=os.read(fd,EVENT.size*64)
-                    if not raw: raise OSError('device gone')
-                    # Only the newest actionable press in a queued burst is relevant.
-                    presses=[(c,v) for _,_,kind,c,v in EVENT.iter_unpack(raw)
-                             if kind==1 and c in KEYS and v in (1,2)]
+    relay=indicator.Controller()
+    fds=[]
+    refresh=0.
+    try:
+        while not cancel.is_set():
+            if time.monotonic()>=refresh:
+                for fd in fds:os.close(fd)
+                fds=open_remotes()
+                report('remotes',len(fds))
+                refresh=time.monotonic()+(60 if fds else 4)
+            try:
+                relay.step(bool(fds) and healthy())
+                report('indicator','active' if relay.ready else 'fallback' if relay.failed else 'inactive')
+                inputs=fds+([relay.sock] if relay.sock else [])
+                for fd in select.select(inputs,[],[],.12)[0]:
+                    if fd is relay.sock:
+                        presses=relay.read()
+                    else:
+                        raw=os.read(fd,EVENT.size*64)
+                        if not raw: raise OSError('device gone')
+                        presses=[(c,v) for _,_,kind,c,v in EVENT.iter_unpack(raw)
+                                 if kind==1 and c in KEYS and v in (1,2)]
                     if not presses: continue
                     code,value=presses[-1]
                     if not gate.process(code,value,time.monotonic()): continue
                     try:
                         if not cancel.is_set() and owned():
                             report('volume',renderer.key(code))
+                        else:
+                            relay.close()
+                            relay.next=time.monotonic()+2
                     except Exception as e:
                         report('volume_error',type(e).__name__)
-        except OSError:
-            pass
-        finally:
-            for fd in fds: os.close(fd)
-        cancel.wait(.4 if fds else 4)
+                        relay.close()
+                        relay.next=time.monotonic()+2
+            except (OSError,ValueError,subprocess.SubprocessError):
+                relay.close()
+                relay.failed=True
+                refresh=0.
+                cancel.wait(.4)
+    finally:
+        relay.close()
+        report('indicator','inactive')
+        for fd in fds:os.close(fd)

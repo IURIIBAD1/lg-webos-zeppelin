@@ -19,6 +19,7 @@ confirmed=0.
 def contact(live):
     global confirmed
     confirmed=time.monotonic()
+    live.indicator_until=confirmed+5
     if not getattr(live,'ack',0):live.ack=confirmed
     return confirmed
 
@@ -33,6 +34,9 @@ def write(path,data):
 
 def log(kind,value=''):
     # Do not keep microphone data, input events, program names or source URLs in logs.
+    if kind=='indicator':
+        last_log['indicatorState']=value
+        return
     if kind=='remotes':
         last_log['remote_devices']=value
         return
@@ -156,7 +160,11 @@ def begin(transport):
     def owner():
         return (not live.done.is_set() and tv.actual()==tv.OPT and
                 (time.monotonic()-confirmed<3.0 or bw.source()==live.uri))
-    keys=threading.Thread(target=remote.listen,args=(cancel,owner,log),daemon=True)
+    def healthy():
+        now=time.monotonic()
+        return (not shutdown.is_set() and not live.done.is_set() and
+                now<live.indicator_until and now-live.last<2)
+    keys=threading.Thread(target=remote.listen,args=(cancel,owner,log,healthy),daemon=True)
     session=(live,cancel,keys)
     status('connecting')
     bw.start(live.uri)
@@ -241,6 +249,7 @@ def tick():
         now=time.monotonic()
         if not live.done.is_set() and now-live.last<1 and now-max(confirmed,live.rr_time)<30:
             log('control_wait',type(err).__name__)
+            live.indicator_until=0.
             status('degraded',live)
             return 2
         raise

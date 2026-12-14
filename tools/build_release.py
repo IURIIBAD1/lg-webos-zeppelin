@@ -7,7 +7,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'dist'
-ARCHIVE = 'Zeppelin-PRO-2.2.1.tar.gz'
+ARCHIVE = 'Zeppelin-PRO-2.3.0.tar.gz'
 
 
 def contents():

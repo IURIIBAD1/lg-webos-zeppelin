@@ -9,8 +9,8 @@ const {pathToFileURL}=require('node:url');
  let errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.addInitScript(()=>{
    window.calls=[];
-   window.fixture={returnValue:true,appVersion:'2.2.1',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
-   if(sessionStorage.getItem('newRelease'))window.fixture.update={state:'new',version:'2.3.1'};
+   window.fixture={returnValue:true,appVersion:'2.3.0',indicatorState:'active',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
+   if(sessionStorage.getItem('newRelease'))window.fixture.update={state:'new',version:'2.4.1'};
    window.PalmServiceBridge=function(){
     this.cancel=function(){};
     this.call=function(uri,raw){
@@ -19,8 +19,9 @@ const {pathToFileURL}=require('node:url');
      if(method==='install'){window.requested=JSON.parse(raw).version;s.installState='download'}
      if(method==='scan'){s.scanState='found';s.choices=[{name:'Living Room',ip:'10.0.0.4'},{name:'Bedroom',ip:'10.0.0.5'}]}
      if(method==='updates'&&window.bridgeError){this.onservicecallback('{"returnValue":false}');return}
-     if(method==='updates')s.update={state:'new',version:'2.3.0'};
+     if(method==='updates')s.update={state:'new',version:'2.4.0'};
      if(method==='pair0'){s.paired=true;s.phase='connecting'}
+     if(method==='indicatorOn'||method==='indicatorOff')s.hideLg=method==='indicatorOn';
      if(method==='autoOff')s.auto=false;
      if(method==='up')s.volume++;
      if(method==='mute')s.muted=!s.muted;
@@ -52,8 +53,17 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await read('pair0'),'Living Room  ·  10.0.0.4');
  await press('ArrowDown Enter');assert.equal(await read('main'),'Connecting…');
  await refresh({phase:'streaming',network:{type:'wired'},source:'vkvideo',canScan:false,reportAge:2});
- await snap('home-en');await press('ArrowUp Enter ArrowDown Enter');
- assert.match(await read('latest'),/2.3.0/);assert.equal(await read('source'),'VK Video');
+ await snap('home-en');await press('ArrowUp Enter ArrowDown');
+ const checked=()=>page.locator('#indicator').getAttribute('aria-checked');
+ assert.equal(await checked(),'true');
+ assert.match(await read('indicatorHelp'),/Only the Zeppelin/);
+ await press('Enter');assert.equal(await checked(),'false');
+ assert.equal(await page.evaluate(()=>calls.at(-1)),'indicatorOff');
+ await press('Enter');assert.equal(await checked(),'true');
+ assert.equal(await page.evaluate(()=>calls.at(-1)),'indicatorOn');
+ await refresh({indicatorState:'fallback'});assert.match(await read('indicatorHelp'),/LG handles/);
+ await press('ArrowDown Enter');
+ assert.match(await read('latest'),/2.4.0/);assert.equal(await read('source'),'VK Video');
  await press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'options');
  await refresh({phase:'searching',running:true,canScan:false});
  assert.equal(await read('main'),'Disconnect');
@@ -71,11 +81,11 @@ const {pathToFileURL}=require('node:url');
   if(color)assert.deepEqual(style,[color,color,true]);
  }
  const green='rgb(121, 239, 210)',orange='rgb(255, 203, 136)',red='rgb(255, 147, 142)';
- await checkUpdate('new','2.3.0','Доступно обновление 2.3.0',orange);
+ await checkUpdate('new','2.4.0','Доступно обновление 2.4.0',orange);
  await checkUpdate('error',undefined,'Не удалось проверить обновления',red);
  await checkUpdate('ahead','2.1.0','Версия на ТВ новее релиза на GitHub');
- await checkUpdate('current','2.2.1','Установлена последняя версия 2.2.1',green);
- assert.match(await read('version'),/2\.2\.1/);
+ await checkUpdate('current','2.3.0','Установлена последняя версия 2.3.0',green);
+ assert.match(await read('version'),/2\.3\.0/);
  await snap('language-ru');
  await press('ArrowRight ArrowRight Enter');
  assert.equal(await selected(),'langEn');
@@ -83,8 +93,8 @@ const {pathToFileURL}=require('node:url');
  await refresh({locale:'ru-RU'});
  assert.equal(await read('main'),'Connected');
  await checkUpdate('error',undefined,'Could not check for updates',red);
- await checkUpdate('new','2.3.0','Update available 2.3.0',orange);
- await checkUpdate('current','2.2.1','You have the latest version 2.2.1',green);
+ await checkUpdate('new','2.4.0','Update available 2.4.0',orange);
+ await checkUpdate('current','2.3.0','You have the latest version 2.3.0',green);
  await snap('language-en');
  await page.reload();
  assert.equal(await read('main'),'Connected');
@@ -104,7 +114,7 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await read('latest'),'Не удалось проверить обновления');
  await page.evaluate(()=>{window.bridgeError=false});
  await page.locator('#updates').click();
- assert.equal(await read('latest'),'Доступно обновление 2.3.0');
+ assert.equal(await read('latest'),'Доступно обновление 2.4.0');
  await page.locator('#updates').click();
  assert.equal(await page.evaluate(()=>document.activeElement.id),'later');
  await press('Enter');
@@ -114,7 +124,7 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await page.evaluate(()=>document.activeElement.id),'later');
  await snap('offer-ru');
  await press('ArrowRight Enter');
- assert.equal(await page.evaluate(()=>window.requested),'2.3.1');
+ assert.equal(await page.evaluate(()=>window.requested),'2.4.1');
  assert.match(await read('latest'),/подпись/);
  assert.equal(await page.locator('#updates').isDisabled(),true);
  await press('Enter');
@@ -124,6 +134,16 @@ const {pathToFileURL}=require('node:url');
    await page.evaluate(detail=>document.dispatchEvent(new CustomEvent('webOSRelaunch',{detail})),{value,stamp});
    assert.equal(await read('number'),String(expected));
    assert.equal(await page.locator('#fill').evaluate(el=>el.style.height),expected*2+'%');
+ }
+ // On the tested LG, the optical-output symbol begins at x=889 on a 960-wide plane.
+ for(const width of [960,1280,1920,3840]){
+  await page.setViewportSize({width,height:width*9/16});
+  await page.evaluate(stamp=>document.dispatchEvent(new CustomEvent('webOSRelaunch',{detail:{value:50,stamp}})),width);
+  const bounds=await page.locator('#meter').boundingBox();
+  assert.ok(bounds.x+bounds.width <= width*(889-20)/960);
+  assert.ok(bounds.x>width*.8&&bounds.y>=0&&bounds.y+bounds.height<=width*9/16);
+  assert.ok(await page.locator('#number').evaluate(el=>el.offsetWidth<=el.parentElement.clientWidth));
+  assert.ok((await page.locator('#bar').boundingBox()).width>=width*.0079);
  }
  console.log('OK: app, update confirmation, meter');assert.deepEqual(errors,[]);
  }finally{await browser.close()}

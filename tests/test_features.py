@@ -107,6 +107,54 @@ class Features(unittest.TestCase):
         add(1,0,age=28)
         self.assertFalse(h.summary(2)['reports'])
 
+    def test_indicator_forwarding(self):
+        import indicator as g
+        pack=lambda t,c,v:g.EVENT.pack(42,19,t,c,v)
+        held=set()
+        others=[c for c in range(1,768) if c not in (114,115)]
+        raw=b''.join(pack(1,c,v) for c in others for v in (1,2,0))
+        raw+=pack(2,8,1)+pack(3,0,500)+pack(3,1,212)+pack(0,0,0)
+        volume=b''.join(pack(1,c,v) for c in (114,115) for v in (1,2,0))
+        self.assertEqual(g.split(volume+raw,held),(raw,b'-<+>'))
+        self.assertFalse(held)
+        with self.assertRaises(OSError):g.split(pack(0,3,0),held)
+        g.split(pack(1,103,1)+pack(1,115,1),held)
+        self.assertEqual(held,{103})
+        with patch.object(g.os,'write') as send:
+            g.release_keys(3,held)
+            send.assert_called_once_with(3,g.EVENT.pack(0,0,1,103,0)+g.EVENT.pack(0,0,0,0,0))
+
+    def test_indicator_preference(self):
+        import indicator as g
+        with tempfile.TemporaryDirectory() as path, patch.object(g,'OFF',Path(path)/'flag'), \
+                patch.object(updater,'state',return_value={}),patch.object(panel,'playback',return_value={'phase':'stopped'}), \
+                patch.object(dd,'read',return_value={}):
+            self.assertTrue(panel.status()['hideLg'])
+            for mode in ('Off','Off','On','On'):
+                self.assertEqual(panel.action('indicator'+mode)['hideLg'],mode=='On')
+                self.assertEqual(g.enabled(),mode=='On')
+
+    def test_indicator_restore(self):
+        import indicator as g
+        from unittest.mock import Mock
+        for enabled,healthy in [(False,True),(True,False)]:
+            control=g.Controller()
+            proc=control.proc=Mock()
+            sock=control.sock=Mock()
+            control.ready=True
+            with patch.object(g,'enabled',return_value=enabled):
+                control.step(healthy)
+            sock.close.assert_called_once()
+            proc.wait.assert_called_once()
+            self.assertFalse(control.ready)
+        with patch.object(service.tv,'call',return_value=dict(modelName='OLED77C5RLA',firmwareVersion='other')):
+            self.assertFalse(g.supported())
+
+    def test_volume_stale_read(self):
+        with patch.object(service.bw,'volume',side_effect=[28,28,29]),patch.object(service.bw,'soap') as setvol:
+            self.assertEqual(service.bw.key(115),29)
+            setvol.assert_called_once_with('SetVolume',DesiredVolume=58)
+
     def test_volume_toast(self):
         for v in (0,1,25,50):
             self.assertIn(str(v)+' / 50',osd.level(v))
@@ -117,17 +165,17 @@ class Features(unittest.TestCase):
             show.assert_called_once_with(17)
 
     def test_update_requires_exact_offer(self):
-        with patch.object(panel.monitor,'data',{'update':{'state':'new','version':'2.3.0'}}), \
+        with patch.object(panel.monitor,'data',{'update':{'state':'new','version':'2.4.0'}}), \
                 patch.object(updater,'launch') as launch, patch.object(updater,'state',return_value={}):
-            self.assertFalse(panel.action('install','2.3.1')['returnValue'])
+            self.assertFalse(panel.action('install','2.4.1')['returnValue'])
             launch.assert_not_called()
         with patch.object(updater.tv,'call',return_value={'appId':'other'}):
-            with self.assertRaises(ValueError):updater.launch('2.3.0')
+            with self.assertRaises(ValueError):updater.launch('2.4.0')
         with self.assertRaises(ValueError):updater.launch(info.VERSION)
 
     def test_failed_release_prevents_install(self):
         with patch.object(info,'check_release',return_value=dict(state='current',version=info.VERSION)):
-            with self.assertRaises(ValueError):updater.apply('2.3.0')
+            with self.assertRaises(ValueError):updater.apply('2.4.0')
         with self.assertRaises(ValueError):
             updater.AssetRedirect().redirect_request(None,None,302,'',{},'http://example.org/file')
 
@@ -148,7 +196,7 @@ class Features(unittest.TestCase):
         with self.assertRaises(ValueError):
             info.update_status({'tag_name':'v2.1.2','draft':True})
         with self.assertRaises(ValueError):
-            info.update_status({'tag_name':'v2.3.0','prerelease':True})
+            info.update_status({'tag_name':'v2.4.0','prerelease':True})
 
 
 if __name__=='__main__':
