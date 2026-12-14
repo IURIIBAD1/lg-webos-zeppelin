@@ -10,3 +10,4 @@ panel-token.json
 restore.json
 .env*
 .DS_Store
+/dist/

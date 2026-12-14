@@ -1,6 +1,8 @@
 # Zeppelin PRO для LG webOS
 
-<p align="center"><img src="app/speaker.png" width="510" alt="Bowers &amp; Wilkins Zeppelin Pro Edition"></p>
+**Русский** · [English guide](README.en.md) · [Релиз v2.0.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.0.0)
+
+![Zeppelin PRO v2.0.0 для LG webOS, PCM 24 бит / 48 кГц](docs/cover-v2.png)
 
 Звук из приложений телевизора LG передаётся по домашней сети на **Bowers & Wilkins Zeppelin Pro Edition**. Пульт LG управляет громкостью колонки. На экране телевизора можно подключать и отключать колонку, менять автозапуск и смотреть статистику передачи.
 
@@ -26,27 +28,30 @@
 
 1. Убедитесь, что у LG и Zeppelin разные постоянные локальные IPv4-адреса. При необходимости закрепите их в DHCP роутера. Устройства должны иметь возможность соединяться друг с другом. Не открывайте порты в интернет. Аудиопоток в локальной сети передаётся без шифрования.
 2. В настройках LG выберите **Динамики ТВ**. Приостановите просмотр и освободите колонку от других источников. Установите комфортную громкость на Zeppelin.
-3. Скачайте проект через **Code → Download ZIP**, распакуйте архив и откройте PowerShell в папке с `install.sh`. Убедитесь, что доступны `ssh`, `scp` и `tar`. Команды ниже предназначены для Windows с OpenSSH. При первом подключении проверьте отпечаток ключа телевизора.
-4. Введите адреса в запросах PowerShell и проверьте зависимости на LG. Пароль Wi-Fi проекту не нужен.
+3. Скачайте в одну папку [Zeppelin-PRO-2.0.0.tar.gz](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.0.0/Zeppelin-PRO-2.0.0.tar.gz) и [файл контрольной суммы](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.0.0/Zeppelin-PRO-2.0.0.tar.gz.sha256). Сохраните оба файла под исходными именами. **Распаковывать архив на компьютере не нужно.** Пакеты Source code на странице релиза предназначены для разработки.
+4. На компьютере с Windows откройте PowerShell в папке с двумя файлами. Нужны команды OpenSSH `ssh` и `scp` с поддержкой `-O`. Введите адреса устройств по запросу. Сверьте отпечаток ключа SSH при первом подключении. Пароль Wi-Fi проекту не нужен.
 
 ```powershell
-$tv = [ipaddress]::Parse((Read-Host 'IPv4 телевизора LG')).IPAddressToString
-$speaker = [ipaddress]::Parse((Read-Host 'IPv4 Zeppelin')).IPAddressToString
-ssh "root@$tv" 'id -u && test -f /var/lib/webosbrew/startup.sh && test -d /var/lib/webosbrew/init.d && test -d /proc/asound/card0/pcm13c && /usr/bin/python3 -V && command -v arecord && command -v luna-send && command -v luna-send-pub && command -v nohup && echo READY'
+$tv = [ipaddress]::Parse((Read-Host 'LG TV IPv4')).IPAddressToString
+$speaker = [ipaddress]::Parse((Read-Host 'Zeppelin IPv4')).IPAddressToString
+if ($tv -notmatch '^[0-9.]+$' -or $speaker -notmatch '^[0-9.]+$' -or $tv -eq $speaker) { throw 'Enter two different IPv4 addresses' }
+ssh "root@$tv" 'id -u && test -f /var/lib/webosbrew/startup.sh && test -d /var/lib/webosbrew/init.d && test -d /proc/asound/card0/pcm13c && /usr/bin/python3 -V && command -v arecord && command -v luna-send && command -v luna-send-pub && command -v nohup && command -v tar && command -v mktemp && echo READY'
 ```
 
 Продолжайте только при выводе `0`, Python 3.9 или новее и `READY`. Нужны работающий Homebrew с запуском хуков и доступная служба установки приложений webOS. При наличии старой установки сохраните её копию. Установка прерывает текущий сеанс Zeppelin.
 
-5. В том же окне соберите архив из проверяемых файлов и передайте его на LG.
+5. В том же окне выполните следующий блок целиком. Он проверит контрольную сумму архива перед отправкой на телевизор.
 
 ```powershell
-$stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXXXX') | Select-Object -Last 1
-if ($LASTEXITCODE -ne 0 -or $stage -notmatch '^/tmp/zeppelin\.[a-zA-Z0-9]+$') { throw 'Не удалось создать временную папку' }
-tar -czf zeppelin-install.tar.gz app runtime service install install.sh SHA256SUMS
-if ($LASTEXITCODE -ne 0) { throw 'Ошибка упаковки' }
-scp -O ./zeppelin-install.tar.gz "root@${tv}:$stage/"
-if ($LASTEXITCODE -ne 0) { throw 'Ошибка передачи' }
-ssh "root@$tv" "cd $stage && tar -xzf zeppelin-install.tar.gz && sh install.sh $tv $speaker"
+$file = 'Zeppelin-PRO-2.0.0.tar.gz'
+$expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
+if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
+$stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXX') | Select-Object -Last 1
+if ($LASTEXITCODE -ne 0 -or $stage -notmatch '^/tmp/zeppelin\.[a-zA-Z0-9]{6}$') { throw 'Cannot create temporary folder' }
+scp -O "./$file" "root@${tv}:$stage/"
+if ($LASTEXITCODE -ne 0) { throw 'Transfer failed' }
+ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh $tv $speaker"
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
 Дождитесь `APP VERIFIED 2.0.0`. Установщик сверяет файлы по `SHA256SUMS`, проверяет локальный адрес LG, записывает адреса в `devices.json` на ТВ и собирает персональный IPK. Проверка контрольных сумм обнаруживает изменение файлов относительно манифеста. Источник архива нужно проверять отдельно.

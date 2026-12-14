@@ -1,0 +1,41 @@
+name: Publish Zeppelin PRO 2.0.0
+on:
+  push:
+    tags: ['v2.0.0']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'IURIIBAD1/lg-webos-zeppelin'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Fetch and verify the tagged source
+        run: |
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "refs/tags/$GITHUB_REF_NAME"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run offline tests and build the installer
+        run: |
+          python3 -B tests/selftest.py
+          python3 -B tests/test_autostart.py
+          python3 -B tests/test_package.py
+          node --check app/app.js
+          node --check service/service.js
+          python3 -B tools/build_release.py
+          (cd dist && sha256sum -c Zeppelin-PRO-2.0.0.tar.gz.sha256)
+          check_dir="$(mktemp -d)"
+          tar -xzf dist/Zeppelin-PRO-2.0.0.tar.gz -C "$check_dir"
+          (cd "$check_dir" && sha256sum -c SHA256SUMS)
+      - name: Publish the tested archive and its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Zeppelin PRO v2.0.0 for LG webOS" \
+            --notes-file docs/release-v2.0.0.md \
+            dist/Zeppelin-PRO-2.0.0.tar.gz dist/Zeppelin-PRO-2.0.0.tar.gz.sha256
