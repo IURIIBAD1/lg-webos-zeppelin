@@ -11,12 +11,12 @@ JS=ID+'.service'
 APP=PALM/'applications'/ID
 SVC=PALM/'services'/JS
 PKG=PALM/'packages'/ID
-BACK=HOME/'zeppelin-pro-backup-before-2.2.0'
-VERSION='2.2.0'
+BACK=HOME/'zeppelin-pro-backup-before-2.2.1'
+VERSION='2.2.1'
 os.umask(0o077)
 def run(*a):
     subprocess.run(list(map(str,a)),check=True,timeout=50)
-def ipk(app,svc,pkg,version,dest):
+def ipk(app,svc,pkg,version,dest,app_id=ID):
     data=io.BytesIO()
     size=0
     def add(t,rel,raw=None):
@@ -35,14 +35,15 @@ def ipk(app,svc,pkg,version,dest):
             t.addfile(item,io.BytesIO(raw))
     with tarfile.open(fileobj=data,mode='w:gz',format=tarfile.GNU_FORMAT) as t:
         for folder in ('usr','usr/palm','usr/palm/applications','usr/palm/packages','usr/palm/services'):add(t,folder)
-        for folder,files in [('applications/'+ID,app),('packages/'+ID,pkg),('services/'+JS,svc)]:
+        for folder,files in [('applications/'+app_id,app),('packages/'+app_id,pkg),('services/'+app_id+'.service',svc)]:
+            if not files:continue
             root='usr/palm/'+folder
             add(t,root)
             for k,v in files.items():
                 if '/' in k or not k or k.startswith('.'):raise ValueError(k)
                 add(t,root+'/'+k,v)
     control=io.BytesIO()
-    text=(f'Package: {ID}\nVersion: {version}\nSection: misc\nPriority: optional\nArchitecture: all\n'
+    text=(f'Package: {app_id}\nVersion: {version}\nSection: misc\nPriority: optional\nArchitecture: all\n'
           f'Installed-Size: {size+40960}\nMaintainer: Local <local@example.com>\nDescription: Zeppelin PRO local TV audio\n'
           'webOS-Package-Format-Version: 2\nwebOS-Packager-Version: x.y.x\n')
     with tarfile.open(fileobj=control,mode='w:gz',format=tarfile.GNU_FORMAT) as t:add(t,'control',text.encode())
@@ -70,7 +71,7 @@ def prepare():
         h=INIT/name
         if os.path.lexists(h) and (not h.is_symlink() or os.readlink(h)!=str(ROOT/file)):raise RuntimeError('Unexpected hook '+name)
     old=json.loads((APP/'appinfo.json').read_text()) if (APP/'appinfo.json').is_file() else {}
-    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0','2.1.1','2.1.2',VERSION)):raise RuntimeError('Unexpected app version')
+    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0','2.1.1','2.1.2','2.2.0',VERSION)):raise RuntimeError('Unexpected app version')
     if not BACK.exists():
         temp=BACK.with_name(BACK.name+'.staging')
         temp.mkdir(mode=0o700)
@@ -127,9 +128,28 @@ def activate(pair):
     restart_panel()
     if pair:run(ROOT/'start.sh')
     print('Runtime activated')
+def install_meter():
+    # Keep the meter out of the launcher. Its only inputs are numeric launch params.
+    meta=json.loads((BASE/'app/meter.json').read_text())
+    app_id='local.zeppelin.volume'
+    if meta['id']!=app_id or meta['version']!=VERSION:raise ValueError('meter identity')
+    assets={'appinfo.json':json.dumps(meta).encode(),'index.html':(BASE/'app/meter.html').read_bytes(),
+            'icon.png':(BASE/'app/icon.png').read_bytes()}
+    target=PALM/'applications'/app_id
+    if all((target/k).is_file() and (target/k).read_bytes()==v for k,v in assets.items()):return
+    package={'packageinfo.json':json.dumps(dict(id=app_id,version=VERSION,app=app_id)).encode()}
+    dest=BASE/'zeppelin-volume.ipk'
+    ipk(assets,{},package,VERSION,dest,app_id)
+    try:install_package(app_id,dest,[(target,assets)])
+    finally:dest.unlink(missing_ok=True)
+
 def install():
-    dest=BASE/'zeppelin-pro.ipk'
-    payload=json.dumps(dict(id=ID,ipkUrl=str(dest),subscribe=True))
+    install_meter()
+    install_package(ID,BASE/'zeppelin-pro.ipk',[(APP,files(BASE/'app')),(SVC,files(BASE/'service'))])
+
+
+def install_package(app_id,dest,targets):
+    payload=json.dumps(dict(id=app_id,ipkUrl=str(dest),subscribe=True))
     p=subprocess.Popen(['luna-send-pub','-i','luna://com.webos.appInstallService/dev/install',payload],stdout=subprocess.PIPE,text=True)
     try:
         until=time.monotonic()+70
@@ -143,12 +163,12 @@ def install():
             data=json.loads(line)
             if data.get('returnValue') is False:raise RuntimeError('install failed')
             if data.get('status') in ('installed','success','SUCCESS','FAILED','failed') or data.get('details',{}).get('state') in ('installed','FAILED','failed','SUCCESS'):break
-            if (APP/'appinfo.json').is_file() and (APP/'appinfo.json').read_bytes()==(BASE/'app/appinfo.json').read_bytes():break
+            if all((d/k).is_file() and (d/k).read_bytes()==v for d,items in targets for k,v in items.items()):break
     finally:
         if p.poll() is None:p.terminate()
         p.wait(timeout=4)
     for _ in range(25):
-        if all((d/k).exists() and (d/k).read_bytes()==v for d,src in [(APP,'app'),(SVC,'service')] for k,v in files(BASE/src).items()):
+        if all((d/k).exists() and (d/k).read_bytes()==v for d,items in targets for k,v in items.items()):
             print('APP VERIFIED',VERSION)
             dest.unlink(missing_ok=True)
             return

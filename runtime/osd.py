@@ -1,10 +1,11 @@
-"""Short system volume notifications. Never change the LG audio level."""
+"""Show only the newest verified level in a passive floating webOS window."""
 import queue
 import threading
 import time
 import tvroute as tv
 
 API = 'com.webos.notification/'
+METER = 'local.zeppelin.volume'
 events = queue.Queue(maxsize=1)
 lock = threading.Lock()
 started = False
@@ -22,26 +23,32 @@ def toast(message):
     return tv.call(API + 'createToast', message=message)['toastId']
 
 
+def render(value, muted, stamp):
+    level(value)
+    if type(value) is not int:
+        raise ValueError('level')
+    return tv.call('com.webos.applicationManager/launch',id=METER,
+                   params=dict(value=value,muted=bool(muted),stamp=stamp))
+
+
 def display():
     while True:
         stamp, value = events.get()
-        # Merge a held key into a short series of readings. Always keep the last.
-        end = stamp + .28
-        while time.monotonic() < end:
-            try:
-                stamp, value = events.get(timeout=min(.09, max(0, end-time.monotonic())))
-            except queue.Empty:
-                break
-        if time.monotonic()-stamp > 1:
+        if time.monotonic_ns()//1000000-stamp > 1000:
             continue
         try:
-            token = toast(level(value))
-            stop = time.monotonic()+1.65
-            while events.empty() and time.monotonic() < stop:
-                time.sleep(.06)
-            tv.call(API + 'closeToast', toastId=token)
+            if type(value) is int:
+                render(value, False, stamp)
+            else:
+                import renderer
+                render(renderer.volume(),value=='mute',stamp)
         except Exception:
-            pass
+            # Unsupported firmware: one final reading, never a backlog of toasts.
+            while True:
+                try:stamp,value=events.get(timeout=.35)
+                except queue.Empty:break
+            try:toast(level(value))
+            except Exception:pass
 
 
 def show(value):
@@ -54,4 +61,4 @@ def show(value):
             events.get_nowait()
         except queue.Empty:
             pass
-        events.put_nowait((time.monotonic(), value))
+        events.put_nowait((time.monotonic_ns()//1000000, value))

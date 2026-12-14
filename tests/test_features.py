@@ -131,6 +131,15 @@ class Features(unittest.TestCase):
         with self.assertRaises(ValueError):
             updater.AssetRedirect().redirect_request(None,None,302,'',{},'http://example.org/file')
 
+    def test_floating_meter(self):
+        with patch.object(osd.tv,'call') as launch:
+            osd.render(17,False,2000)
+            osd.render(16,False,2150)
+            self.assertEqual([x.kwargs['params']['value'] for x in launch.call_args_list],[17,16])
+            self.assertTrue(all(x.kwargs['id']=='local.zeppelin.volume' for x in launch.call_args_list))
+            with self.assertRaises(ValueError):osd.render(51,False,2200)
+            self.assertEqual(launch.call_count,2)
+
     def test_release_semver(self):
         self.assertEqual(info.update_status({'tag_name':'v2.10.0'})['state'],'new')
         self.assertEqual(info.update_status({'tag_name':'v2.0.0'})['state'],'ahead')

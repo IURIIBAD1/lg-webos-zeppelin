@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Zeppelin</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:transparent!important;overflow:hidden;pointer-events:none}
+#meter{position:absolute;right:4.2vw;top:50%;transform:translateY(-50%);background:rgba(15,18,24,.91);color:white;border-radius:4vw;width:5.5vw;padding:1.55vw 0 1.35vw;display:flex;flex-direction:column;align-items:center;font:600 2.22vw Arial,sans-serif;opacity:0}
+#bar{height:27vh;width:.5vw;border-radius:1vw;background:#62666b;position:relative;margin:1.25vw auto;overflow:hidden}
+#fill{position:absolute;bottom:0;background:#fff;width:100%;border-radius:1vw;transition:height 60ms linear}
+svg{width:2.1vw;height:2.1vw}
+#cross,.muted #waves{display:none}.muted #cross{display:block}.muted #fill{background:#aaa}
+</style></head>
+<body><div id="meter">
+<div id="number"></div><div id="bar"><div id="fill"></div></div>
+<svg viewBox="0 0 40 40" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15h7l9-8v26l-9-8H4Z"/>
+<path id="waves" d="M26 14q5 6 0 12M31 9q9 11 0 22"/><path id="cross" d="M26 15l10 10M26 25l10-10"/></svg>
+</div>
+<script>
+(function(){
+var timer,stamp=0;
+function closeSoon(ms){clearTimeout(timer);timer=setTimeout(function(){window.close();},ms);}
+function view(event){
+ var sys=window.webOSSystem||window.PalmSystem||{},p=event&&event.detail;
+ if(!p||typeof p.value!=='number')p=sys.launchParams||window.launchParams||{};
+ try{if(typeof p==='string')p=JSON.parse(p);}catch(e){return;}
+ if(!p||typeof p.value!=='number'||p.value<0||p.value>50||p.value%1||!p.stamp||p.stamp<stamp)return;
+ stamp=p.stamp;
+ var el=document.getElementById('meter');
+ document.getElementById('number').textContent=String(p.value);
+ document.getElementById('fill').style.height=(2*p.value)+'%';
+ el.className=p.muted?'muted':'';
+ el.style.opacity='1';
+ closeSoon(1900);
+}
+closeSoon(1800);
+document.addEventListener('webOSLaunch',view);
+document.addEventListener('webOSRelaunch',view);
+view();
+})();
+</script></body></html>

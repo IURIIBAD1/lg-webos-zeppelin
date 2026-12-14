@@ -8,7 +8,7 @@ from urllib.request import Request
 from discovery import DIRECT
 import tvroute as tv
 
-VERSION = '2.2.0'
+VERSION = '2.2.1'
 LATEST = 'https://api.github.com/repos/IURIIBAD1/lg-webos-zeppelin/releases/latest'
 ACTIVE = ('streaming', 'degraded')
 

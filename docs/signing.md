@@ -10,7 +10,7 @@ The maintainer signs the exact tested tarball on the Windows account that holds 
 4. Verify a downloaded archive manually with the trusted public key if needed.
 
 ```sh
-f=Zeppelin-PRO-2.2.0.tar.gz
+f=Zeppelin-PRO-2.2.1.tar.gz
 sha256sum -c "$f.sha256"
 openssl base64 -d -A -in "$f.sig" -out signature.der
 openssl dgst -sha256 -verify runtime/release.pem -signature signature.der "$f"
