@@ -38,13 +38,16 @@ class Test(unittest.TestCase):
         self.assertEqual(pcmstream.receiver_report(packet,123),dict(fraction=3.12,lost=2,extSeq=23456,jitterMs=2.0))
         self.assertIsNone(pcmstream.receiver_report(packet,11))
         self.assertIsNone(pcmstream.receiver_report(packet[:-1],123))
-    def test_loss_of_control_does_not_stop_media(self):
+    @patch.object(service.time, 'monotonic', return_value=100.0)
+    def test_loss_of_control_does_not_stop_media(self, clock):
         live=Mock(last=service.time.monotonic(),rr_time=0.,transport='UDP',network_clock=None)
         live.done.is_set.return_value=False
         with patch.object(service,'session',(live,None,None)), patch.object(service,'confirmed',service.time.monotonic()),patch.object(service.tv,'power',return_value='Active'),patch.object(service.tv,'owns',return_value=True),patch.object(service.bw,'source',side_effect=TimeoutError),patch.object(service,'status') as state,patch.object(service,'log'):
             self.assertEqual(service.tick(),2)
             state.assert_called_once_with('degraded',live)
-            service.confirmed-=45
+            # The sender stays active while both control and RTCP go quiet.
+            clock.return_value += 45
+            live.last = clock.return_value
             self.assertRaises(TimeoutError,service.tick)
     def test_wire(self):
         rand=random.Random(137)

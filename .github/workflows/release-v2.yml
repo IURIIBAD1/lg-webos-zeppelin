@@ -1,7 +1,8 @@
 name: Publish Zeppelin PRO 2.0.0
 on:
   push:
-    tags: ['v2.0.0']
+    branches: [main]
+    paths: ['.github/workflows/release-v2.yml']
 
 permissions:
   contents: write
@@ -12,13 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Fetch and verify the tagged source
+      - name: Check that the release payload matches the original tag
         run: |
           git init -q
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --depth=1 origin "refs/tags/$GITHUB_REF_NAME"
+          git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch --depth=1 origin refs/tags/v2.0.0:refs/tags/v2.0.0
+          test "$(git rev-parse v2.0.0)" = 7aa361de470bd02a30d659117a6c800c14e90ec5
+          git diff --exit-code v2.0.0 HEAD -- app runtime service install install.sh SHA256SUMS tools docs
       - name: Run offline tests and build the installer
         run: |
           python3 -B tests/selftest.py
@@ -35,7 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
+          if gh release view v2.0.0 >/dev/null 2>&1; then exit 0; fi
+          gh release create v2.0.0 --verify-tag \
             --title "Zeppelin PRO v2.0.0 for LG webOS" \
             --notes-file docs/release-v2.0.0.md \
             dist/Zeppelin-PRO-2.0.0.tar.gz dist/Zeppelin-PRO-2.0.0.tar.gz.sha256
