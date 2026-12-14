@@ -1,6 +1,6 @@
 # Zeppelin PRO 2.1.0 для LG webOS
 
-**Русский** · [English guide](README.en.md) · [Стабильная версия 2.0.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.0.0)
+**Русский** · [English guide](README.en.md) · [Скачать 2.1.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.1.0)
 
 ![Главный экран с тестовыми данными](docs/home-ru.png)
 
@@ -28,7 +28,7 @@
 
 1. Подключите LG и Zeppelin к одной доверенной сети IPv4 с поддержкой UPnP. Звук передаётся без шифрования. Не открывайте порты в интернет.
 2. В настройках LG выберите **Динамики ТВ**. Приостановите просмотр и освободите колонку от других источников. Установите комфортную громкость на Zeppelin.
-3. Для **тестовой версии 2.1.0** возьмите готовый архив и файл суммы или выполните `python3 -B tools/build_release.py` в корне исходников 2.1.0. После сборки в папке `dist` появятся `Zeppelin-PRO-2.1.0.tar.gz` и его `.sha256`. Распаковывать архив не нужно.
+3. Скачайте в одну папку [установщик 2.1.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz) и [файл контрольной суммы SHA-256](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz.sha256). Распаковывать архив на компьютере не нужно.
 4. На компьютере с Windows откройте PowerShell в папке с двумя файлами. Нужны команды OpenSSH `ssh` и `scp` с поддержкой `-O`. Введите адрес телевизора для SSH по запросу. Сверьте отпечаток ключа SSH при первом подключении. Пароль Wi-Fi проекту не нужен.
 
 ```powershell
@@ -53,7 +53,7 @@ ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Дождитесь `APP VERIFIED 2.1.0`. Установщик проверяет файлы и собирает персональный IPK. При установке без адресов колонку нужно выбрать на телевизоре.
+Дождитесь `APP VERIFIED 2.1.0`. Установщик проверяет файлы и собирает персональный IPK. При установке без IP-адресов выбор колонки сбрасывается, в том числе при обновлении с 2.0.0.
 
 6. Откройте **Домой → Zeppelin PRO → Выбрать колонку**. Выберите свою комнату с помощью пульта. Включите видео и проверьте звук на Zeppelin.
 
@@ -120,3 +120,5 @@ python3 -B tests/test_package.py
 ```
 
 Для теста интерфейса нужны Node.js, Playwright и Edge. Запустите `node tests/ui.cjs` для имитации пульта. На снимках экрана показаны тестовые данные.
+
+Чтобы собрать установщик из исходников, выполните `python3 -B tools/build_release.py` в корне проекта. Архив и файл контрольной суммы появятся в папке `dist`.

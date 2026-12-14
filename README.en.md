@@ -1,6 +1,6 @@
 # Zeppelin PRO 2.1.0 for LG webOS
 
-[Русский](README.md) · **English** · [Stable 2.0.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.0.0)
+[Русский](README.md) · **English** · [Download 2.1.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.1.0)
 
 ![Preview with simulated values](docs/home-en.png)
 
@@ -28,7 +28,7 @@ Automatic reconnection and volume control worked on the tested system. VK Video 
 
 1. Connect the TV and speaker to the same trusted IPv4 LAN. Allow local UPnP discovery. Audio is unencrypted. Keep ports private.
 2. On the TV, select **TV Speaker** as the sound output. Pause playback and disconnect other sources such as AirPlay from the Zeppelin. Set the speaker volume to a comfortable level.
-3. Use the **2.1.0 test build**. Run `python3 -B tools/build_release.py` from the 2.1.0 checkout or use the supplied pair of files. Open the `dist` folder containing `Zeppelin-PRO-2.1.0.tar.gz` and its matching `.sha256`. Leave the archive compressed.
+3. Save the [2.1.0 installer](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz) and its [SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz.sha256) in the same folder. Leave the installer archive compressed.
 4. Open PowerShell in that folder. You need OpenSSH with `ssh` and `scp -O`. Run the following block and enter the TV address when prompted. Verify the TV's SSH host key on first connection. The installer does not need your Wi-Fi password.
 
 ```powershell
@@ -53,7 +53,7 @@ ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Wait for `APP VERIFIED 2.1.0`. The installer verifies the payload and builds a private IPK. Automatic pairing starts with no device selected.
+Wait for `APP VERIFIED 2.1.0`. The installer verifies the payload and builds a private IPK. Installing without IP addresses clears the speaker selection, including when upgrading from 2.0.0.
 
 6. Open **Home → Zeppelin PRO → Choose speaker**. Select the room with the LG remote. Play a video and listen for audio on Zeppelin.
 
@@ -122,3 +122,5 @@ python3 -B tools/build_release.py
 ```
 
 The UI test uses Node.js, Playwright and Edge. Run `node tests/ui.cjs` to simulate remote control input. The preview images use sample data.
+
+To build the installer from source, run `python3 -B tools/build_release.py` from the project root. The archive and checksum appear in `dist`.
