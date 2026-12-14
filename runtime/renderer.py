@@ -19,6 +19,14 @@ RENDERER_SERVICES = ('AVTransport', 'RenderingControl')
 _control_urls = {name: f'http://{BW}:42085{CONTROL_PATH}{name}' for name in RENDERER_SERVICES}
 
 
+def rebind_panel(tv, speaker):
+    # The panel is a separate process. The sender loads its own pair at startup.
+    global TV, BW, _control_urls
+    if (tv, speaker) != (TV, BW):
+        TV, BW = tv, speaker
+        _control_urls = {name: f'http://{BW}:42085{CONTROL_PATH}{name}' for name in RENDERER_SERVICES}
+
+
 class NoRedirect(http.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None

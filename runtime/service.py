@@ -1,6 +1,7 @@
 """LG -> Zeppelin. Keep a single L24 stream through webOS app changes."""
 import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
+import discovery
 import pcmstream, remote, renderer as bw, tvroute as tv
 
 RUN=Path('/tmp/zeppelin-pcm24-run')
@@ -72,8 +73,9 @@ def restoring():
     return False
 
 def finish():
-    global session
+    global session,verified_until
     if session:
+        verified_until=0.
         live,cancel,keys=session
         session=None
         cancel.set()
@@ -171,6 +173,26 @@ def begin(transport):
     log('stream_start','L24/48000/2 '+live.transport)
     status('streaming',live)
 
+verified_until = 0.
+def paired():
+    """Confirm an automatically paired UDN before reuse, including after DHCP changes."""
+    global verified_until
+    config = discovery.read()
+    if not config.get('uid'):
+        return bool(bw.TV and bw.BW)
+    if time.monotonic() < verified_until:
+        return True
+    match = discovery.resolve(config)
+    if not match:
+        return False
+    if (match['tv'],match['speaker']) != (bw.TV,bw.BW):
+        discovery.save(match)
+        shutdown.set()  # The supervisor starts a fresh process with the new pair.
+        return False
+    verified_until = time.monotonic()+25
+    return True
+
+
 def tick():
     global halted
     state=tv.power()
@@ -187,6 +209,9 @@ def tick():
         if not tv.eligible(tv.read()):
             status('other_output')
             return 4
+        if not paired():
+            status('searching')
+            return 10
         if not bw.available():
             status('speaker_busy')
             return 5

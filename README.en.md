@@ -1,14 +1,14 @@
-# Zeppelin PRO for LG webOS
+# Zeppelin PRO 2.1.0 for LG webOS
 
-[Русский](README.md) · **English** · [Release v2.0.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.0.0)
+[Русский](README.md) · **English** · [Stable 2.0.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.0.0)
 
-![Zeppelin PRO v2.0.0 for LG webOS, 24-bit PCM at 48 kHz](docs/cover-v2.png)
+![Preview with simulated values](docs/home-en.png)
 
 Play audio from LG TV apps on a **Bowers & Wilkins Zeppelin Pro Edition** over your home network. Use the LG remote to control volume. The TV app lets you connect the speaker, toggle automatic startup and inspect network statistics.
 
-**Version 2.0.0 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
+**Version 2.1.0 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
 
-This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The app interface is in Russian. The controls are translated below. This project is unaffiliated with LG and Bowers & Wilkins.
+This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The interface follows the TV language. It uses Russian for Russian locales and English otherwise. This project is unaffiliated with LG and Bowers & Wilkins.
 
 ## Compatibility
 
@@ -26,15 +26,14 @@ Automatic reconnection and volume control worked on the tested system. VK Video 
 
 ## Install from Windows
 
-1. Give the TV and speaker distinct private IPv4 addresses that remain stable. DHCP reservations work well. Check that the devices can reach each other. Keep this on a trusted network. Audio travels unencrypted. Do not forward ports from the internet.
+1. Connect the TV and speaker to the same trusted IPv4 LAN. Allow local UPnP discovery. Audio is unencrypted. Keep ports private.
 2. On the TV, select **TV Speaker** as the sound output. Pause playback and disconnect other sources such as AirPlay from the Zeppelin. Set the speaker volume to a comfortable level.
-3. Save [Zeppelin-PRO-2.0.0.tar.gz](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.0.0/Zeppelin-PRO-2.0.0.tar.gz) and [its SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.0.0/Zeppelin-PRO-2.0.0.tar.gz.sha256) in the same folder. Keep the original filenames and **leave the archive compressed**. The GitHub Source code downloads are for developers.
-4. Open PowerShell in that folder. You need OpenSSH with `ssh` and `scp -O`. Run the following block and enter both addresses when prompted. Verify the TV's SSH host key on first connection. The installer does not need your Wi-Fi password.
+3. Use the **2.1.0 test build**. Run `python3 -B tools/build_release.py` from the 2.1.0 checkout or use the supplied pair of files. Open the `dist` folder containing `Zeppelin-PRO-2.1.0.tar.gz` and its matching `.sha256`. Leave the archive compressed.
+4. Open PowerShell in that folder. You need OpenSSH with `ssh` and `scp -O`. Run the following block and enter the TV address when prompted. Verify the TV's SSH host key on first connection. The installer does not need your Wi-Fi password.
 
 ```powershell
 $tv = [ipaddress]::Parse((Read-Host 'LG TV IPv4')).IPAddressToString
-$speaker = [ipaddress]::Parse((Read-Host 'Zeppelin IPv4')).IPAddressToString
-if ($tv -notmatch '^[0-9.]+$' -or $speaker -notmatch '^[0-9.]+$' -or $tv -eq $speaker) { throw 'Enter two different IPv4 addresses' }
+if ($tv -notmatch '^[0-9.]+$') { throw 'Enter the TV IPv4 address' }
 ssh "root@$tv" 'id -u && test -f /var/lib/webosbrew/startup.sh && test -d /var/lib/webosbrew/init.d && test -d /proc/asound/card0/pcm13c && /usr/bin/python3 -V && command -v arecord && command -v luna-send && command -v luna-send-pub && command -v nohup && command -v tar && command -v mktemp && echo READY'
 ```
 
@@ -43,20 +42,27 @@ Only continue if you see user ID `0`, Python 3.9 or newer and `READY`. Homebrew 
 5. Run the entire block below in the same PowerShell window. It checks the archive before transferring it to the TV.
 
 ```powershell
-$file = 'Zeppelin-PRO-2.0.0.tar.gz'
+$file = 'Zeppelin-PRO-2.1.0.tar.gz'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 $stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXX') | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0 -or $stage -notmatch '^/tmp/zeppelin\.[a-zA-Z0-9]{6}$') { throw 'Cannot create temporary folder' }
 scp -O "./$file" "root@${tv}:$stage/"
 if ($LASTEXITCODE -ne 0) { throw 'Transfer failed' }
-ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh $tv $speaker"
+ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Wait for `APP VERIFIED 2.0.0`. The TV checks the installation files against `SHA256SUMS`, validates the local TV address, stores both addresses in `devices.json` and builds a device-specific IPK. Download both files from the trusted release page. Matching checksums help detect corruption.
+Wait for `APP VERIFIED 2.1.0`. The installer verifies the payload and builds a private IPK. Automatic pairing starts with no device selected.
 
-6. Open **Home → Zeppelin PRO**, then start a video. Listen for audio from the Zeppelin. A connected status or increasing packet count alone cannot confirm audible playback.
+6. Open **Home → Zeppelin PRO → Choose speaker**. Use the arrows and OK to select the room. Play a video and listen for audio on Zeppelin.
+
+## New in 2.1.0
+
+- **Settings → Find speaker** discovers up to six compatible devices over Ethernet or Wi-Fi. Disconnect first to change speakers. The paired UPnP ID lets the sender recognize the same unit after a DHCP address change. If multicast is blocked, the alternative command on the TV is `sh install.sh TV_IP SPEAKER_IP` with actual private addresses. Manual mode uses fixed addresses.
+- The home screen shows the active video app reported by LG, network name, band and signal level. Unavailable data displays as a dash. The panel polls the speaker roughly every eight seconds.
+- **Network** shows current session values and a rolling hour of in-memory samples. Each bar covers one minute. Grey means missing data, teal indicates no observed loss, amber indicates sender gaps over 12 ms and red marks an increase in reported loss, a capture overrun or an observed transition to retry. These events cannot establish audible interruptions. Panel restart clears the history.
+- **Settings → Check for updates** reads the latest public GitHub release on request. The app does not download or install updates automatically. The screen lists the release URL. The control is rate-limited to one check per minute.
 
 ## Controls
 
@@ -97,17 +103,18 @@ ssh "root@$tv" 'python3 -B /var/lib/webosbrew/zeppelin-pcm24/manager.py disable'
 
 Look for `STOPPED RESTORED` and check the LG output. If restoration is pending, keep `restore.json` and try again when the TV is fully awake. Use **Подключить** to reconnect.
 
-Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-v1` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
+Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-before-2.1.0` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
 
 ## Offline checks
 
 Run these commands from a source checkout with Python 3.9 or newer. No TV, speaker or internet access is required.
 
 ```sh
+python3 -B tests/test_features.py
 python3 -B tests/selftest.py
 python3 -B tests/test_autostart.py
 python3 -B tests/test_package.py
 python3 -B tools/build_release.py
 ```
 
-The public package adds configurable addresses and enables the tested network profiles during installation. Packaging has been tested with simulated devices. Installation from the public archive on a clean TV is still unverified.
+The UI test uses Node.js, Playwright and Edge. Run `node tests/ui.cjs` to simulate remote control input. The preview images use sample data.

@@ -3,7 +3,7 @@ var Service=require('webos-service');
 var http=require('http');
 var token=require('./panel-token.json');
 var bus=new Service('local.zeppelin.bridge.service');
-['status','start','stop','up','down','mute','autoOn','autoOff'].forEach(function(method){
+['status','start','stop','up','down','mute','autoOn','autoOff','scan','updates','pair0','pair1','pair2','pair3','pair4','pair5'].forEach(function(method){
     bus.register(method,function(message){
         var sent=false;
         function reply(result){ if(!sent){sent=true;message.respond(result);} }

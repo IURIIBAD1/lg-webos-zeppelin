@@ -11,8 +11,8 @@ JS=ID+'.service'
 APP=PALM/'applications'/ID
 SVC=PALM/'services'/JS
 PKG=PALM/'packages'/ID
-BACK=HOME/'zeppelin-pro-backup-v1'
-VERSION='2.0.0'
+BACK=HOME/'zeppelin-pro-backup-before-2.1.0'
+VERSION='2.1.0'
 os.umask(0o077)
 def run(*a):
     subprocess.run(list(map(str,a)),check=True,timeout=50)
@@ -70,7 +70,7 @@ def prepare():
         h=INIT/name
         if os.path.lexists(h) and (not h.is_symlink() or os.readlink(h)!=str(ROOT/file)):raise RuntimeError('Unexpected hook '+name)
     old=json.loads((APP/'appinfo.json').read_text()) if (APP/'appinfo.json').is_file() else {}
-    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0')):raise RuntimeError('Unexpected app version')
+    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0')):raise RuntimeError('Unexpected app version')
     if not BACK.exists():
         temp=BACK.with_name(BACK.name+'.staging')
         temp.mkdir(mode=0o700)
@@ -117,7 +117,7 @@ def activate(pair):
     (ROOT/'SHA256SUMS').write_text('\n'.join(sums)+'\n')
     tmp = ROOT/'devices.json.new'
     with tmp.open('x') as out:
-        json.dump({'tv': pair[0], 'speaker': pair[1]}, out)
+        json.dump({'tv': pair[0], 'speaker': pair[1]} if pair else {}, out)
     os.replace(tmp, ROOT/'devices.json')
     for flag in ('rtp-qos.enabled', 'vk-rtp-tcp.enabled'):
         if not (ROOT/flag).exists():
@@ -125,7 +125,7 @@ def activate(pair):
     for name,file in [('65-zeppelin-pcm24','start.sh'),('66-zeppelin-panel','panel.sh')]:
         if not (INIT/name).exists():(INIT/name).symlink_to(ROOT/file)
     restart_panel()
-    run(ROOT/'start.sh')
+    if pair:run(ROOT/'start.sh')
     print('Runtime activated')
 def install():
     dest=BASE/'zeppelin-pro.ipk'
@@ -156,14 +156,16 @@ def install():
     raise RuntimeError('app readback failed')
 def configure():
     import socket
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: sh install.sh TV_IP SPEAKER_IP")
+    if len(sys.argv) not in (1,3):
+        raise SystemExit("Usage: sh install.sh [TV_IP SPEAKER_IP]")
     verify_files()
     sys.path.insert(0, str(BASE/'runtime'))
     from endpoints import validate
-    pair = validate(*sys.argv[1:])
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind((pair[0], 0))
+    pair = None
+    if len(sys.argv) == 3:
+        pair = validate(*sys.argv[1:])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind((pair[0], 0))
     prepare()
     activate(pair)
     pack()

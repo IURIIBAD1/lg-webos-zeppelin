@@ -15,4 +15,6 @@ def validate(tv, speaker):
 
 def read_pair(path):
     data = json.loads(path.read_text())
+    if not data:
+        return None, None
     return validate(data['tv'], data['speaker'])

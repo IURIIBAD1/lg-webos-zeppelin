@@ -13,5 +13,6 @@ if [ -f "$root/autostart.off" ] && [ "${1:-}" != manual ]; then
     fi
     exit 0
 fi
+[ -s "$root/devices.json" ] && grep -q '"speaker"' "$root/devices.json" || exit 0
 nohup /usr/bin/python3 -B "$root/manager.py" watch </dev/null >/dev/null 2>&1 &
 exit 0

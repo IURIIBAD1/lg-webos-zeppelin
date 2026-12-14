@@ -43,6 +43,21 @@ class Packaging(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     setup.verify_files()
 
+    def test_first_boot_does_not_start_before_pairing(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            shutil.copytree(BASE/'runtime', base/'runtime')
+            init = base/'init'
+            init.mkdir()
+            root = base/'live'
+            with patch.multiple(setup, BASE=base, ROOT=root, INIT=init), \
+                    patch.object(setup, 'run') as command, patch.object(setup, 'restart_panel') as panel, \
+                    patch.object(Path, 'symlink_to'):
+                setup.activate(None)
+                self.assertEqual(endpoints.read_pair(root/'devices.json'), (None, None))
+                panel.assert_called_once()
+                command.assert_not_called()
+
     def test_per_device_build(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)

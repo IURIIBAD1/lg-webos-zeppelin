@@ -4,6 +4,11 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import renderer as bw, tvroute as tv, manager
 from service import RUN
+import discovery, insights
+monitor=insights.Monitor()
+choices=[]
+scanned=0.
+PAIRS=tuple('pair'+str(i) for i in range(6))
 ROOT=Path(__file__).resolve().parent
 NOAUTO=ROOT/'autostart.off'
 def autostart():
@@ -12,17 +17,46 @@ def autostart():
 gate=threading.Lock()
 command=threading.Lock()
 event={}
-def status():
+def playback():
     try:data=json.loads((RUN/'status.json').read_text())
     except (OSError,ValueError):data={'phase':'stopped'}
     if not (RUN/'supervisor.json').exists(): data={'phase':'stopped'}
     elif time.time()-data.get('updated',0)>42:data={'phase':'unknown'}
+    return data
+
+def status():
+    data=playback()
+    config=discovery.read()
+    data.update(monitor.data.copy())
+    if data.get('network',{}).get('address')!=config.get('speaker'):
+        data['network']={}
+    data['paired']=bool(config.get('speaker'))
+    data['speakerName']=config.get('name') or config.get('speaker','')
+    data['choices']=[dict(name=d['name'],ip=d['speaker']) for d in choices] if time.monotonic()-scanned<120 else []
+    data['scanState']=event.get('scan','idle')
+    data['canScan']=not (RUN/'supervisor.json').exists() and not gate.locked()
+    if not data['paired']:data['phase']='unpaired'
+    data['running']=(RUN/'supervisor.json').exists()
     if event.get('busy'):data['phase']=event['busy']
-    data.update(returnValue=True,auto=autostart(),autoCapable=True,appVersion='2.0.0')
+    data.update(returnValue=True,auto=autostart(),autoCapable=True,appVersion=insights.VERSION)
+    if data.get('reportAge') is not None:
+        data['reportAge'] += max(0,time.time()-data['updated'])
     if event.get('error') and time.monotonic()<event.get('until',0):data['notice']=event['error']
     if data['phase'] in ('streaming','degraded') and time.monotonic()<event.get('valid',0):
         data.update(event.get('change',{}))
     return data
+def scan():
+    global choices,scanned
+    try:
+        choices=discovery.search()[:len(PAIRS)]
+        scanned=time.monotonic()
+        event['scan']='found' if choices else 'empty'
+    except Exception:
+        event['scan']='error'
+    finally:
+        gate.release()
+
+
 def task(which):
     try:
         if which in ('stop','start'):
@@ -40,6 +74,33 @@ def task(which):
         event.pop('busy',None)
         gate.release()
 def action(which):
+    global choices
+    if which=='updates':
+        monitor.check()
+        return status()
+    if which=='scan' or which in PAIRS:
+        if not gate.acquire(False):
+            return status()
+        if (RUN/'supervisor.json').exists():
+            gate.release()
+            return dict(returnValue=False)
+        if which=='scan':
+            choices=[]
+            event['scan']='running'
+            threading.Thread(target=scan,daemon=True).start()
+            return status()
+        try:
+            index=PAIRS.index(which)
+            if index>=len(choices) or time.monotonic()-scanned>=120:
+                return dict(returnValue=False)
+            discovery.save(choices[index])
+            choices=[]
+            event['scan']='idle'
+        finally:
+            gate.release()
+        which='start'
+    if which=='start' and not discovery.read().get('speaker'):
+        return dict(returnValue=False)
     if which in ('autoOn','autoOff'):
         with command:
             try:
@@ -61,6 +122,8 @@ def action(which):
         with command:
             if status()['phase'] not in ('streaming','degraded') or tv.actual()!=tv.OPT:
                 return dict(returnValue=False,errorText='Сначала подключите колонку')
+            device=discovery.read()
+            bw.rebind_panel(device['tv'],device['speaker'])
             if not bw.source().startswith('rtsp://'+bw.TV+':') or bw.state()!='PLAYING':
                 return dict(returnValue=False,errorText='На колонке другой источник')
             z=bw.key({'down':114,'up':115,'mute':113}[which])
@@ -83,7 +146,7 @@ class Control(BaseHTTPRequestHandler):
     def do_POST(self):
         if not hmac.compare_digest(self.headers.get('Authorization','').encode(),self.server.token):
             self.send_error(403);return
-        if self.path not in ('/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff'):
+        if self.path not in tuple('/'+key for key in PAIRS)+('/scan','/updates','/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff'):
             self.send_error(404);return
         try: result=action(self.path[1:])
         except Exception:result={'returnValue':False,'errorText':'Колонка не ответила'}
@@ -101,4 +164,5 @@ if __name__=='__main__':
         with PanelServer(('127.0.0.1',18764),Control) as srv:
             srv.token=('Bearer '+json.loads((ROOT/'panel-token.json').read_text())).encode()
             (RUN/'panel.pid').write_text(str(os.getpid()))
+            monitor.start(playback,discovery.read)
             srv.serve_forever()
