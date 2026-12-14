@@ -47,4 +47,13 @@ h2{font-size:52px;color:#fff;margin:0}#metrics{display:grid;grid-template-column
 #legend span{margin:0 12px}#legend span:before{content:'';display:inline-block;width:15px;height:15px;border-radius:4px;margin-right:10px;background:#8499ab}
 #legend .s1:before{background:#67e7c7}#legend .s2:before{background:#ffcb88}#legend .s3:before{background:#ff867c}
 #setup,#timer,#level{font-variant-numeric:tabular-nums}
-#caption{white-space:nowrap}
+.languageRow,#languages{display:flex;align-items:center}
+.languageRow{justify-content:space-between;margin-bottom:32px}
+#languageLabel{font-size:34px;margin:0}
+#languages button{margin-left:24px;min-width:215px;font-size:30px;min-height:77px}
+#languages button[aria-pressed=true]{color:#052521;background:#76edd4;border-color:#76edd4}
+#languages button[aria-pressed=true]:before{content:'✓';margin-right:12px}
+#languageNotice{color:#ffcd91;font-size:26px;margin:0 0 16px}
+#settings:has(#pair4) .choiceRow button,#settings:has(#pair4) #choices button{min-height:70px}
+#settings:has(#pair4) #choices{margin:22px 0}
+#settings:has(#pair4) p{margin-top:14px}

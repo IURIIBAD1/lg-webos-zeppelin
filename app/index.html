@@ -42,6 +42,15 @@
    <p id="health"></p>
   </div>
   <div id="settings" hidden>
+   <div class="languageRow">
+    <strong id="languageLabel" data-label="language"></strong>
+    <div id="languages" role="group" aria-labelledby="languageLabel">
+     <button id="langTv" data-label="tvLang"></button>
+     <button id="langRu" lang="ru">Русский</button>
+     <button id="langEn" lang="en">English</button>
+    </div>
+   </div>
+   <div id="languageNotice" data-label="noStorage" role="status" hidden></div>
    <div class="choiceRow"><button id="scan" data-label="scan"></button><span id="scanHelp"></span></div>
    <div id="choices"></div>
    <div class="choiceRow"><button id="updates" data-label="updates"></button><span id="latest"></span></div>

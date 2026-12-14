@@ -8,7 +8,7 @@ Play audio from LG TV apps on a **Bowers & Wilkins Zeppelin Pro Edition** over y
 
 **Version 2.1.0 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
 
-This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The interface follows the TV language. It uses Russian for Russian locales and English otherwise. This project is unaffiliated with LG and Bowers & Wilkins.
+This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The app remembers your language choice. By default it uses Russian for Russian TV locales and English otherwise. This project is unaffiliated with LG and Bowers & Wilkins.
 
 ## Compatibility
 
@@ -55,7 +55,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output
 
 Wait for `APP VERIFIED 2.1.0`. The installer verifies the payload and builds a private IPK. Automatic pairing starts with no device selected.
 
-6. Open **Home → Zeppelin PRO → Choose speaker**. Use the arrows and OK to select the room. Play a video and listen for audio on Zeppelin.
+6. Open **Home → Zeppelin PRO → Choose speaker**. Select the room with the LG remote. Play a video and listen for audio on Zeppelin.
 
 ## New in 2.1.0
 
@@ -65,6 +65,10 @@ Wait for `APP VERIFIED 2.1.0`. The installer verifies the payload and builds a p
 - **Settings → Check for updates** reads the latest public GitHub release on request. The app does not download or install updates automatically. The screen lists the release URL. The control is rate-limited to one check per minute.
 
 ## Controls
+
+Open **Settings** at the top right. Under **App language**, select **Same as TV**, **Русский** or **English** with the remote or pointer. Changes take effect immediately and leave the TV language untouched.
+
+![App language selector](docs/language-en.png)
 
 | TV control | What it does |
 |---|---|
