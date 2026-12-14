@@ -42,6 +42,12 @@ h2{font-size:52px;color:#fff;margin:0}#metrics{display:grid;grid-template-column
 .sheet p{font-size:28px;color:#9ebbc6;margin:24px 0 0;line-height:1.3}
 #health{color:#d8f6fc}#settings{margin-top:42px}
 .choiceRow{padding-top:27px;border-top:1px solid #36535f;font-size:30px;color:#d1e4eb}.choiceRow button{min-width:420px;margin-right:35px}
+#latest{display:flex;align-items:center;line-height:1.3}
+#latest[data-state=current]{color:#79efd2}
+#latest[data-state=new]{color:#ffcb88}
+#latest[data-state=error]{color:#ff938e}
+#latest[data-state=current],#latest[data-state=new],#latest[data-state=error]{font-weight:600}
+#latest[data-state=current]:before,#latest[data-state=new]:before,#latest[data-state=error]:before{content:'';flex:0 0 18px;height:18px;border-radius:50%;background:currentColor;margin-right:16px}
 #choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:24px;margin:30px 0}
 #choices button{text-align:left;font-size:29px}#release{color:#7be4d7}
 #legend span{margin:0 12px}#legend span:before{content:'';display:inline-block;width:15px;height:15px;border-radius:4px;margin-right:10px;background:#8499ab}

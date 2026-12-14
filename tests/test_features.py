@@ -108,7 +108,11 @@ class Features(unittest.TestCase):
 
     def test_release_semver(self):
         self.assertEqual(info.update_status({'tag_name':'v2.10.0'})['state'],'new')
-        self.assertEqual(info.update_status({'tag_name':'v2.0.0'})['state'],'current')
+        self.assertEqual(info.update_status({'tag_name':'v2.0.0'})['state'],'ahead')
+        self.assertEqual(info.update_status({'tag_name':'v'+info.VERSION}),
+                         {'state':'current','version':info.VERSION})
+        with self.assertRaises(ValueError):
+            info.update_status({'tag_name':'v2.1.2','draft':True})
         with self.assertRaises(ValueError):
             info.update_status({'tag_name':'v2.3.0','prerelease':True})
 

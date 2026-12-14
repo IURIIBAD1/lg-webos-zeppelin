@@ -1,12 +1,12 @@
-# Zeppelin PRO 2.1.0 для LG webOS
+# Zeppelin PRO 2.1.1 для LG webOS
 
-**Русский** · [English guide](README.en.md) · [Скачать 2.1.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.1.0)
+**Русский** · [English guide](README.en.md) · [Скачать 2.1.1](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.1.1)
 
 ![Главный экран с тестовыми данными](docs/home-ru.png)
 
 Звук из приложений телевизора LG передаётся по домашней сети на **Bowers & Wilkins Zeppelin Pro Edition**. Пульт LG управляет громкостью колонки. На экране телевизора можно подключать и отключать колонку, менять автозапуск и смотреть статистику передачи.
 
-**Версия приложения 2.1.0 · PCM 24 бит / 48 кГц · стерео · RTP L24**
+**Версия приложения 2.1.1 · PCM 24 бит / 48 кГц · стерео · RTP L24**
 
 Это независимый экспериментальный проект. Для установки нужны уже настроенные root-доступ по SSH и Homebrew на совместимом телевизоре. Установщик запускает фоновую службу с правами root. Проверьте код и совместимость перед запуском. LG и Bowers & Wilkins не участвуют в разработке.
 
@@ -28,7 +28,7 @@
 
 1. Подключите LG и Zeppelin к одной доверенной сети IPv4 с поддержкой UPnP. Звук передаётся без шифрования. Не открывайте порты в интернет.
 2. В настройках LG выберите **Динамики ТВ**. Приостановите просмотр и освободите колонку от других источников. Установите комфортную громкость на Zeppelin.
-3. Скачайте в одну папку [установщик 2.1.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz) и [файл контрольной суммы SHA-256](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.0/Zeppelin-PRO-2.1.0.tar.gz.sha256). Распаковывать архив на компьютере не нужно.
+3. Скачайте в одну папку [установщик 2.1.1](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.1/Zeppelin-PRO-2.1.1.tar.gz) и [файл контрольной суммы SHA-256](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.1.1/Zeppelin-PRO-2.1.1.tar.gz.sha256). Распаковывать архив на компьютере не нужно.
 4. На компьютере с Windows откройте PowerShell в папке с двумя файлами. Нужны команды OpenSSH `ssh` и `scp` с поддержкой `-O`. Введите адрес телевизора для SSH по запросу. Сверьте отпечаток ключа SSH при первом подключении. Пароль Wi-Fi проекту не нужен.
 
 ```powershell
@@ -42,7 +42,7 @@ ssh "root@$tv" 'id -u && test -f /var/lib/webosbrew/startup.sh && test -d /var/l
 5. В том же окне выполните следующий блок целиком. Он проверит контрольную сумму архива перед отправкой на телевизор.
 
 ```powershell
-$file = 'Zeppelin-PRO-2.1.0.tar.gz'
+$file = 'Zeppelin-PRO-2.1.1.tar.gz'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 $stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXX') | Select-Object -Last 1
@@ -53,9 +53,13 @@ ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Дождитесь `APP VERIFIED 2.1.0`. Установщик проверяет файлы и собирает персональный IPK. При установке без IP-адресов выбор колонки сбрасывается, в том числе при обновлении с 2.0.0.
+Дождитесь `APP VERIFIED 2.1.1`. Установщик проверяет файлы и собирает персональный IPK. При установке без IP-адресов выбор колонки сбрасывается, в том числе при обновлении с 2.0.0 или 2.1.0.
 
 6. Откройте **Домой → Zeppelin PRO → Выбрать колонку**. Выберите свою комнату с помощью пульта. Включите видео и проверьте звук на Zeppelin.
+
+## Что нового в 2.1.1
+
+Откройте **Настройки → Проверить обновления**. Зелёный индикатор означает, что установлена последняя версия. Оранжевый показывает номер доступного обновления. Красный означает, что проверка не удалась. Повторите её через минуту. Если на ТВ стоит версия новее опубликованной, приложение сообщит об этом отдельно. Обновления устанавливаются вручную.
 
 ## Что нового в 2.1.0
 
@@ -106,7 +110,7 @@ ssh "root@$tv" 'python3 -B /var/lib/webosbrew/zeppelin-pcm24/manager.py disable'
 
 Убедитесь, что появилась строка `STOPPED RESTORED`, и проверьте выход звука LG. Если восстановление не завершилось, сохраните `restore.json` и повторите команду, когда телевизор полностью включён. Возобновить работу можно кнопкой «Подключить».
 
-Удаление плитки не останавливает фоновый процесс. Команда `disable` оставляет приложение, локальную панель и хуки Homebrew установленными. При первой установке создаётся папка `/var/lib/webosbrew/zeppelin-pro-backup-before-2.1.0` с копией предыдущих файлов при их наличии. Хуки находятся в `/var/lib/webosbrew/init.d/` и называются `65-zeppelin-pcm24` и `66-zeppelin-panel`. Прошивка и системные библиотеки не заменяются.
+Удаление плитки не останавливает фоновый процесс. Команда `disable` оставляет приложение, локальную панель и хуки Homebrew установленными. При первой установке создаётся папка `/var/lib/webosbrew/zeppelin-pro-backup-before-2.1.1` с копией предыдущих файлов при их наличии. Хуки находятся в `/var/lib/webosbrew/init.d/` и называются `65-zeppelin-pcm24` и `66-zeppelin-panel`. Прошивка и системные библиотеки не заменяются.
 
 ## Проверка исходников
 

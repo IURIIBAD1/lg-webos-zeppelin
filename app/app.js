@@ -79,6 +79,7 @@ function renderHistory(net){
       t('xruns')+' '+(h.intervals?h.overruns:'—'),t('breaks')+' '+(h.breaks||0)].join('     ·     '));
     put('health',on&&!rr?t('fresh'):rr&&rr.lost>0&&net.frequency<2500?t('tip'):t('explain'));
 }
+var updateFailed=false;
 function renderSettings(){
     var choices=d.choices||[], key=JSON.stringify(choices), scan=d.scanState;
     if(key!==listKey){
@@ -96,8 +97,11 @@ function renderSettings(){
     $('scan').setAttribute('aria-disabled',String(!d.canScan));
     put('scanHelp',t(scan==='running'?'scanning':!d.canScan?'scanLock':choices.length?'choose':
         scan==='error'?'error':scan==='empty'?'empty':'findHint'));
-    var u=d.update||{state:'idle'};
-    put('latest',t(u.state==='error'?'failure':u.state)+(u.version?'  '+u.version:''));
+    var u=updateFailed?{state:'error'}:d.update||{state:'idle'};
+    var result=t(u.state==='error'?'failure':u.state);
+    if(u.state==='current'||u.state==='new')result+=' '+u.version;
+    $('latest').setAttribute('data-state',u.state);
+    if($('latest').textContent!==result)put('latest',result);
     put('version',t('ver')+'  '+(d.appVersion||'—'));
 }
 function render(x){
@@ -137,8 +141,12 @@ function call(method){
         delete refs[id];
         if(id!==serial)return;
         if(data&&data.returnValue&&data.phase){
+            if(method==='updates')updateFailed=false;
             if(/^pair/.test(method))close();
             lastSeen=Date.now();render(data);
+        }else if(method==='updates'){
+            updateFailed=true;
+            if(dialog==='settings')renderSettings();
         }else if(!read){
             notice=Date.now()+4200;put(dialog==='settings'?'scanHelp':'message',t('error'));
         }else if(Date.now()-lastSeen>6000)render({phase:'unknown',locale:d.locale});

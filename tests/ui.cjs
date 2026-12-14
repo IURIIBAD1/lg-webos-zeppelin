@@ -9,13 +9,14 @@ const {pathToFileURL}=require('node:url');
  let errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.addInitScript(()=>{
    window.calls=[];
-   window.fixture={returnValue:true,appVersion:'2.1.0',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
+   window.fixture={returnValue:true,appVersion:'2.1.1',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
    window.PalmServiceBridge=function(){
     this.cancel=function(){};
     this.call=function(uri){
      let method=uri.split('/').pop();window.calls.push(method);
      let s=window.fixture;
      if(method==='scan'){s.scanState='found';s.choices=[{name:'Living Room',ip:'10.0.0.4'},{name:'Bedroom',ip:'10.0.0.5'}]}
+     if(method==='updates'&&window.bridgeError){this.onservicecallback('{"returnValue":false}');return}
      if(method==='updates')s.update={state:'new',version:'2.2.0'};
      if(method==='pair0'){s.paired=true;s.phase='connecting'}
      if(method==='autoOff')s.auto=false;
@@ -59,12 +60,29 @@ const {pathToFileURL}=require('node:url');
  await press('ArrowUp Enter');
  const selected=()=>page.locator('#languages [aria-pressed=true]').getAttribute('id');
  assert.equal(await selected(),'langTv');
+ async function checkUpdate(state,version,label,color){
+  await refresh({update:{state,version}});
+  const latest=page.locator('#latest');
+  assert.equal(await latest.innerText(),label);
+  assert.equal(await latest.getAttribute('data-state'),state);
+  const style=await latest.evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e,'::before').backgroundColor,e.scrollWidth<=e.clientWidth+1]);
+  if(color)assert.deepEqual(style,[color,color,true]);
+ }
+ const green='rgb(121, 239, 210)',orange='rgb(255, 203, 136)',red='rgb(255, 147, 142)';
+ await checkUpdate('new','2.2.0','Доступно обновление 2.2.0',orange);
+ await checkUpdate('error',undefined,'Не удалось проверить обновления',red);
+ await checkUpdate('ahead','2.1.0','Версия на ТВ новее релиза на GitHub');
+ await checkUpdate('current','2.1.1','Установлена последняя версия 2.1.1',green);
+ assert.match(await read('version'),/2\.1\.1/);
  await snap('language-ru');
  await press('ArrowRight ArrowRight Enter');
  assert.equal(await selected(),'langEn');
  assert.equal(await read('languageLabel'),'App language');
  await refresh({locale:'ru-RU'});
  assert.equal(await read('main'),'Connected');
+ await checkUpdate('error',undefined,'Could not check for updates',red);
+ await checkUpdate('new','2.2.0','Update available 2.2.0',orange);
+ await checkUpdate('current','2.1.1','You have the latest version 2.1.1',green);
  await snap('language-en');
  await page.reload();
  assert.equal(await read('main'),'Connected');
@@ -79,6 +97,12 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await read('main'),'Подключено');
  assert.ok(await page.locator('.sheet').evaluate(el=>el.getBoundingClientRect().height <= innerHeight));
  assert.deepEqual(await page.evaluate(()=>calls.filter(x=>x!=='status')),[]);
+ await page.evaluate(()=>{window.bridgeError=true});
+ await page.locator('#updates').click();
+ assert.equal(await read('latest'),'Не удалось проверить обновления');
+ await page.evaluate(()=>{window.bridgeError=false});
+ await page.locator('#updates').click();
+ assert.equal(await read('latest'),'Доступно обновление 2.2.0');
  console.log('OK',await page.evaluate(()=>calls.join(',')));assert.deepEqual(errors,[]);
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

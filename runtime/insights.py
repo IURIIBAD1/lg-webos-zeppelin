@@ -8,7 +8,7 @@ from urllib.request import Request
 from discovery import DIRECT
 import tvroute as tv
 
-VERSION = '2.1.0'
+VERSION = '2.1.1'
 LATEST = 'https://api.github.com/repos/IURIIBAD1/lg-webos-zeppelin/releases/latest'
 ACTIVE = ('streaming', 'degraded')
 
@@ -55,7 +55,9 @@ def update_status(data):
     version = tag.lstrip('v')
     def key(v):
         return tuple(map(int, v.split('.')))
-    return {'state':'new' if key(version)>key(VERSION) else 'current', 'version':version}
+    remote, installed = key(version), key(VERSION)
+    state = 'new' if remote > installed else 'ahead' if remote < installed else 'current'
+    return {'state':state, 'version':version}
 
 
 def check_release():
