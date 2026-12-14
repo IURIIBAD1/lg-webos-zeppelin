@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=1920,initial-scale=1">
+<title>Zeppelin PRO</title><link rel="stylesheet" href="style.css"></head>
+<body><main id="stage">
+<header><div class="brand">Bowers <i>&amp;</i> Wilkins</div><div class="topright"><span class="dot" id="led"></span><span id="state" role="status">Проверка связи</span></div></header>
+<section class="hero">
+<div class="portrait"><div class="artwork"><img src="speaker.png" alt="Bowers &amp; Wilkins Zeppelin Pro Edition"></div><div class="name">Zeppelin <b>PRO</b></div></div>
+<div class="console">
+<div class="timeLabel"><span>Время подключения</span><span id="setup"></span></div>
+<div id="timer" aria-label="Длительность подключения">—:—:—</div>
+<div id="message">Получаем данные с телевизора…</div>
+<div class="actions"><button id="main" autofocus><span id="check"></span><span id="caption">Подключить</span></button><button id="more" aria-label="Сеть и диагностика">Сеть</button></div>
+<div class="volLabel"><span>Громкость</span><div><strong id="level">—</strong><span> / 50</span></div></div>
+<div class="volume"><button id="minus" aria-label="Тише">−</button><div class="track"><div id="fill"></div></div><button id="plus" aria-label="Громче">+</button><button id="mute" aria-label="Выключить или включить звук"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h8L24 9v30l-11-9H5Z"/><path id="waves" d="M31 17q6 7 0 14M37 11q11 13 0 26"/><path id="cross" d="M30 17l13 14m0-14L30 31"/></svg></button></div>
+</div></section>
+<section class="facts">
+<div><span>Формат передачи</span><b id="format">—</b></div>
+<div><span>Звуковой поток</span><b id="quality">—</b></div>
+<div><span>Каналы</span><b id="channels">—</b></div>
+<div><span>Видеокоррекция</span><b id="comp">—</b></div>
+</section>
+<footer><span id="hint">Стрелки для выбора · OK для действия</span><button id="auto" type="button" role="switch" aria-label="Автозапуск" aria-checked="true" aria-disabled="true"><span>Автозапуск</span><span id="autoText">…</span><span class="lever" aria-hidden="true"></span></button></footer>
+<section id="network" role="dialog" aria-modal="true" aria-labelledby="netTitle" hidden>
+<div class="sheet"><div class="sheetHead"><h2 id="netTitle">Сеть и передача</h2><button id="close">Закрыть</button></div>
+<div class="grid">
+<div><span>Подключение</span><b id="connection">—</b></div>
+<div><span>Аудиоданные</span><b id="bitrate">—</b></div>
+<div><span>Пакетов отправлено</span><b id="packets">—</b></div>
+<div><span>Потери по отчёту колонки</span><b id="loss">—</b></div>
+<div><span>Джиттер приёмника</span><b id="jitter">—</b></div>
+<div><span>Макс. интервал отправки</span><b id="gap">—</b></div>
+<div><span>Переполнения захвата</span><b id="overruns">—</b></div>
+<div><span>Метка видеовывода LG</span><b id="display">—</b></div>
+</div><p id="health"></p><small>Показатели относятся к текущему сеансу. Коррекция видео и рассинхрон на экране измеряются отдельно.</small>
+</div></section></main>
+<script src="app.js"></script></body></html>

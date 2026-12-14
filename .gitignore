@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.ipk
+*.log
+*.zip
+*.tar.gz
+*.enabled
+devices.json
+panel-token.json
+restore.json
+.env*
+.DS_Store

@@ -1,0 +1,265 @@
+"""LG -> Zeppelin. Keep a single L24 stream through webOS app changes."""
+import json, os, signal, subprocess, sys, threading, time
+from pathlib import Path
+import pcmstream, remote, renderer as bw, tvroute as tv
+
+RUN=Path('/tmp/zeppelin-pcm24-run')
+VK_TCP_FLAG=Path(__file__).with_name('vk-rtp-tcp.enabled')
+VK_VIDEO='vkvideo'
+APP_MANAGER='com.webos.applicationManager/'
+SYSTEM_APPS={'com.webos.app.home','local.zeppelin.bridge'}
+tcp_failed=False
+pending_transport=None
+shutdown=threading.Event()
+halted=False
+session=None
+last_log={}
+confirmed=0.
+def contact(live):
+    global confirmed
+    confirmed=time.monotonic()
+    if not getattr(live,'ack',0):live.ack=confirmed
+    return confirmed
+
+def current_volume():
+    try:
+        last_log.update(volume=bw.volume(),muted=bw.muted(),volumeTime=int(time.time()))
+    except Exception:pass
+def write(path,data):
+    temp=path.with_suffix('.tmp')
+    temp.write_text(json.dumps(data,separators=(',',':')))
+    os.replace(temp,path)
+
+def log(kind,value=''):
+    # Do not keep microphone data, input events, program names or source URLs in logs.
+    if kind=='remotes':
+        last_log['remote_devices']=value
+        return
+    if kind=='volume':
+        last_log['volume_action']='ok'
+        last_log['volumeActions']=last_log.get('volumeActions',0)+1
+        last_log['volumeTime']=int(time.time())
+        if isinstance(value,int):last_log['volume']=value
+        else:last_log['muted']=value=='mute'
+        return
+    msg=(time.strftime('%H:%M:%S')+' '+kind+' '+str(value)[:100]+'\n')
+    path=RUN/'activity.log'
+    if path.exists() and path.stat().st_size>24576:os.replace(path,RUN/'last.log')
+    with path.open('a') as f:f.write(msg)
+
+def status(phase,live=None):
+    info=dict(phase=phase,updated=int(time.time()),pid=os.getpid(),**last_log)
+    if live:
+        now=time.monotonic()
+        info.update(transport=live.transport,clockRequests=live.network_clock.requests if live.network_clock else None,dscp=live.dscp,qosError=live.qosError,packets=live.n,nonSilentPackets=live.nonzero,lowByteNonzero=live.low,
+                    displayOffset=tv.vo(),profile=tv.target()['avSyncSpdif'],format='L24/48000/2',
+                    signal=bool(live.last_signal and now-live.last_signal<1.6),
+                    since=round(live.started,2),elapsed=round(now-live.first,1) if live.first else 0,
+                    connectMs=round((getattr(live,'ack',live.created)-live.created)*1000),
+                    controlAge=round(max(0,now-confirmed),1),maxGapMs=live.maxgap,
+                    lastGapMs=live.interval_max,late=live.late,overruns=live.overruns,
+                    receiver=live.receiver,reportCount=live.reports,
+                    reportAge=round(max(0,now-live.rr_time),1) if live.rr_time else None)
+        live.interval_max=0
+    write(RUN/'status.json',info)
+
+def restoring():
+    for _ in range(3):
+        try:return tv.restore()
+        except Exception as e:
+            log('restore_error',type(e).__name__)
+            time.sleep(.5)
+    return False
+
+def finish():
+    global session
+    if session:
+        live,cancel,keys=session
+        session=None
+        cancel.set()
+        try:
+            if tv.JOURNAL.exists():restoring()
+        finally:
+            try:bw.stop(live.uri)
+            except Exception as e:log('stop_error',type(e).__name__)
+            live.close()
+            if keys.is_alive():keys.join(timeout=1)
+            log('stream_end',str(live.n)+' packets '+live.reason)
+    if tv.JOURNAL.exists():restoring()
+
+def preferred_transport(current='UDP'):
+    global tcp_failed
+    if not VK_TCP_FLAG.is_file():
+        return 'UDP'
+    try:
+        app=tv.call(APP_MANAGER+'getForegroundAppInfo').get('appId')
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        return current
+    if app==VK_VIDEO:
+        return 'UDP' if tcp_failed else 'TCP'
+    if not app or app in SYSTEM_APPS:
+        return current
+    tcp_failed=False
+    return 'UDP'
+
+
+def switch_transport(live):
+    global pending_transport
+    requested=preferred_transport(live.transport)
+    if requested==live.transport:
+        pending_transport=None
+        return False
+    if pending_transport!=requested:
+        pending_transport=requested
+        return False
+    pending_transport=None
+    log('transport_switch',requested)
+    finish()
+    return True
+
+
+def connect():
+    global tcp_failed,pending_transport
+    pending_transport=None
+    transport=preferred_transport()
+    try:
+        begin(transport)
+    except Exception:
+        if transport=='TCP':
+            tcp_failed=True
+            log('tcp_fallback','connection failed')
+        raise
+
+
+def begin(transport):
+    global session,confirmed
+    confirmed=0.
+    handler = None
+    clock = None
+    if transport == 'TCP':
+        from rtsp_interleaved import InterleavedHandler
+        from network_clock import PairedClock
+        handler = InterleavedHandler
+        clock = PairedClock()
+    try:
+        live = pcmstream.Live(handler)
+    except Exception:
+        if clock is not None:
+            clock.close()
+        raise
+    live.network_clock = clock
+    cancel=threading.Event()
+    def owner():
+        return (not live.done.is_set() and tv.actual()==tv.OPT and
+                (time.monotonic()-confirmed<3.0 or bw.source()==live.uri))
+    keys=threading.Thread(target=remote.listen,args=(cancel,owner,log),daemon=True)
+    session=(live,cancel,keys)
+    status('connecting')
+    bw.start(live.uri)
+    if not live.sent.wait(6) or live.done.is_set():
+        raise RuntimeError('no L24 packets '+live.reason)
+    for _ in range(15):
+        if shutdown.is_set() or live.done.is_set():raise RuntimeError('cancelled')
+        if bw.state()=='PLAYING' and bw.source()==live.uri and bw.player().get('state')=='playing':break
+        time.sleep(.25)
+    else: raise RuntimeError('renderer not ready')
+    contact(live)
+    if tv.power()!='Active' or shutdown.is_set():raise RuntimeError('TV sleeping')
+    tv.acquire()
+    keys.start()
+    current_volume()
+    log('stream_start','L24/48000/2 '+live.transport)
+    status('streaming',live)
+
+def tick():
+    global halted
+    state=tv.power()
+    if state!='Active':
+        halted=False
+        if session or tv.JOURNAL.exists():finish()
+        status('standby')
+        return 2.5
+    if not session:
+        if tv.JOURNAL.exists() and not restoring():raise RuntimeError('pending rollback')
+        if halted:
+            status('released')
+            return 4
+        if not tv.eligible(tv.read()):
+            status('other_output')
+            return 4
+        if not bw.available():
+            status('speaker_busy')
+            return 5
+        connect()
+        return 1
+    live,_,_=session
+    if not tv.owns():
+        halted=True
+        log('release','LG sound settings changed')
+        finish()
+        return .4
+    if live.done.is_set() or time.monotonic()-live.last>2.5:
+        raise RuntimeError('capture or RTSP disconnected')
+    if (live.network_clock and live.first and time.monotonic() - live.first > 16
+            and not live.network_clock.active.is_set()):
+        raise RuntimeError("Zeppelin did not use the offered network clock")
+    if switch_transport(live):
+        return .5
+    tv.adjust()
+    try:
+        same=bw.source()==live.uri
+        state=bw.state()
+    except Exception as err:
+        # A late HTTP query alone need not interrupt active UDP playback.
+        now=time.monotonic()
+        if not live.done.is_set() and now-live.last<1 and now-max(confirmed,live.rr_time)<30:
+            log('control_wait',type(err).__name__)
+            status('degraded',live)
+            return 2
+        raise
+    if not same or state=='PAUSED_PLAYBACK':
+        halted=True
+        log('release','renderer switched')
+        finish()
+        return .4
+    if state!='PLAYING':
+        raise RuntimeError('renderer or capture disconnected')
+    contact(live)
+    change=RUN/'volume.refresh'
+    if change.exists() or time.time()-last_log.get('volumeTime',0)>12:
+        change.unlink(missing_ok=True)
+        current_volume()
+    status('streaming',live)
+    return 2
+
+def run():
+    global halted,tcp_failed
+    for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP):
+        signal.signal(sig,lambda *_:shutdown.set())
+    failures=0
+    retry=3
+    try:
+        log('start')
+        while not shutdown.is_set():
+            try:
+                delay=tick()
+                failures=0
+                if session and session[0].n>5000:retry=3
+            except Exception as e:
+                failures+=1
+                log('wait',type(e).__name__+' '+(str(e) if isinstance(e,RuntimeError) else ''))
+                delay=1
+                if not session or not session[2].is_alive() or session[0].done.is_set() or failures>=2:
+                    if session and session[0].transport=='TCP':
+                        tcp_failed=True
+                        log('tcp_fallback','stream interrupted')
+                    finish()
+                    status('retry')
+                    delay=retry
+                    retry=min(30,retry*2)
+            shutdown.wait(delay)
+    finally:
+        finish()
+        status('stopped')
+        log('exit')
+if __name__=='__main__':run()
