@@ -1,9 +1,4 @@
 var words={
-hideLg:['Скрывать индикатор LG','Hide LG volume indicator'],
-lgActive:['Только шкала Zeppelin при VOL− и VOL+','Only the Zeppelin bar for VOL− and VOL+'],
-lgOff:['Системный индикатор разрешён','LG volume indicator allowed'],
-lgWait:['При передаче звука на совместимом ТВ','While streaming on a supported TV'],
-lgFallback:['Режим недоступен. Пультом управляет LG.','Unavailable. LG handles the remote.'],
 later:['Позже','Later'],installNow:['Установить','Install'],offerUpdate:['Установить обновление','Review update'],
 confirmUpdate:['Загрузить и установить обновление с GitHub? Звук ненадолго прервётся. Не выключайте ТВ до завершения установки.','Download and install the update from GitHub? Audio will pause briefly. Keep the TV on until installation finishes.'],
 download:['Загружаем и проверяем подпись…','Downloading and checking the signature…'],

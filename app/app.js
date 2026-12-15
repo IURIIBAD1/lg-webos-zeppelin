@@ -105,9 +105,6 @@ $('accept').onclick=function(){
     call('install',version);
 };
 function renderSettings(){
-    var hide=d.hideLg!==false;
-    $('indicator').setAttribute('aria-checked',String(hide));
-    put('indicatorHelp',t(!hide?'lgOff':d.indicatorState==='active'?'lgActive':d.indicatorState==='fallback'?'lgFallback':'lgWait'));
     var choices=d.choices||[], key=JSON.stringify(choices), scan=d.scanState;
     if(key!==listKey){
         if($('choices').contains(document.activeElement))$('scan').focus();
@@ -215,7 +212,6 @@ $('updates').onclick=function(){if(installing())return;if(available())review();e
 ['minus','plus','mute'].forEach(function(k,i){
     $(k).onclick=function(){if(online())call(['down','up','mute'][i]);else put('message',t('first'));};
 });
-$('indicator').onclick=function(){call(d.hideLg===false?'indicatorOn':'indicatorOff');};
 $('auto').onclick=function(){if(d.autoCapable&&typeof d.auto==='boolean')call(d.auto?'autoOff':'autoOn');};
 var nav={main:['main','options','more','minus'],more:['main','options','more','mute'],options:['main','options','options','more'],minus:['minus','main','plus','auto'],plus:['minus','main','mute','auto'],mute:['plus','more','mute','auto'],auto:['auto','mute','auto','auto']};
 document.addEventListener('focusin',hint);
@@ -237,7 +233,7 @@ document.addEventListener('keydown',function(e){
     }
     var order=['close'];
     if(dialog==='settings'){
-        order=order.concat(languages,'indicator');
+        order=order.concat(languages);
         if(d.canScan||d.scanState==='running'){order.push('scan');if(d.canScan)(d.choices||[]).forEach(function(_,i){order.push('pair'+i);});}
         order.push('updates');
     }

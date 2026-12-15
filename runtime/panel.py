@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import renderer as bw, tvroute as tv, manager
 from service import RUN
-import discovery, insights, updater, osd, indicator
+import discovery, insights, updater, osd
 monitor=insights.Monitor()
 choices=[]
 scanned=0.
@@ -39,8 +39,7 @@ def status():
     if not data['paired']:data['phase']='unpaired'
     data['running']=(RUN/'supervisor.json').exists()
     if event.get('busy'):data['phase']=event['busy']
-    data['hideLg']=indicator.enabled()
-    if not data['hideLg'] or data['phase']!='streaming' or time.time()-data.get('updated',0)>6:
+    if data['phase']!='streaming' or time.time()-data.get('updated',0)>6:
         data['indicatorState']='inactive'
     data.update(returnValue=True,auto=autostart(),autoCapable=True,appVersion=insights.VERSION)
     if data.get('reportAge') is not None:
@@ -121,17 +120,6 @@ def action(which,version=None):
         which='start'
     if which=='start' and not discovery.read().get('speaker'):
         return dict(returnValue=False)
-    if which in ('indicatorOn','indicatorOff'):
-        with command:
-            try:
-                if which=='indicatorOn':
-                    indicator.OFF.unlink(missing_ok=True)
-                elif not indicator.OFF.exists():
-                    indicator.OFF.touch(mode=0o600,exist_ok=False)
-                if indicator.enabled()!=(which=='indicatorOn'):raise OSError('preference')
-            except OSError:
-                return dict(returnValue=False)
-        return status()
     if which in ('autoOn','autoOff'):
         with command:
             try:
@@ -179,7 +167,7 @@ class Control(BaseHTTPRequestHandler):
     def do_POST(self):
         if not hmac.compare_digest(self.headers.get('Authorization','').encode(),self.server.token):
             self.send_error(403);return
-        if self.path not in tuple('/'+key for key in PAIRS)+('/scan','/updates','/install','/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff','/indicatorOn','/indicatorOff'):
+        if self.path not in tuple('/'+key for key in PAIRS)+('/scan','/updates','/install','/status','/start','/stop','/down','/up','/mute','/autoOn','/autoOff'):
             self.send_error(404);return
         try:
             version=None

@@ -124,36 +124,91 @@ class Features(unittest.TestCase):
             g.release_keys(3,held)
             send.assert_called_once_with(3,g.EVENT.pack(0,0,1,103,0)+g.EVENT.pack(0,0,0,0,0))
 
-    def test_indicator_preference(self):
-        import indicator as g
-        with tempfile.TemporaryDirectory() as path, patch.object(g,'OFF',Path(path)/'flag'), \
-                patch.object(updater,'state',return_value={}),patch.object(panel,'playback',return_value={'phase':'stopped'}), \
-                patch.object(dd,'read',return_value={}):
-            self.assertTrue(panel.status()['hideLg'])
-            for mode in ('Off','Off','On','On'):
-                self.assertEqual(panel.action('indicator'+mode)['hideLg'],mode=='On')
-                self.assertEqual(g.enabled(),mode=='On')
-
     def test_indicator_restore(self):
         import indicator as g
         from unittest.mock import Mock
-        for enabled,healthy in [(False,True),(True,False)]:
-            control=g.Controller()
-            proc=control.proc=Mock()
-            sock=control.sock=Mock()
-            control.ready=True
-            with patch.object(g,'enabled',return_value=enabled):
-                control.step(healthy)
-            sock.close.assert_called_once()
-            proc.wait.assert_called_once()
-            self.assertFalse(control.ready)
+        control=g.Controller()
+        proc=control.proc=Mock()
+        sock=control.sock=Mock()
+        control.ready=True
+        control.step(False)
+        sock.close.assert_called_once()
+        proc.wait.assert_called_once()
+        self.assertFalse(control.ready)
         with patch.object(service.tv,'call',return_value=dict(modelName='OLED77C5RLA',firmwareVersion='other')):
             self.assertFalse(g.supported())
 
-    def test_volume_stale_read(self):
-        with patch.object(service.bw,'volume',side_effect=[28,28,29]),patch.object(service.bw,'soap') as setvol:
-            self.assertEqual(service.bw.key(115),29)
-            setvol.assert_called_once_with('SetVolume',DesiredVolume=58)
+    def test_native_volume(self):
+        from unittest.mock import MagicMock
+        renderer=service.bw
+        response=MagicMock()
+        response.__enter__.return_value.read.return_value=b'true'
+        with patch.object(renderer.DIRECT,'open',return_value=response) as post,patch.object(renderer,'soap') as soap:
+            with patch.object(renderer,'volume',side_effect=[28,28,29]):
+                self.assertEqual(renderer.key(115),29)
+            req=post.call_args.args[0]
+            self.assertEqual(req.get_method(),'POST')
+            self.assertTrue(req.full_url.endswith('/api/setData'))
+            self.assertEqual(json.loads(req.data),dict(path='player:volume',role='value',value={'type':'i32_','i32_':29}))
+            post.assert_called_once()
+            soap.assert_not_called()
+            for v in [True,None,-1,51]:
+                with self.assertRaises(ValueError):renderer.set_volume(v)
+            response.__enter__.return_value.read.return_value=b'false'
+            with self.assertRaises(RuntimeError):renderer.set_volume(29)
+
+    def test_volume_steps_and_limits(self):
+        renderer=service.bw
+        for start in range(51):
+            for code,delta in [(114,-1),(115,1)]:
+                dest=min(50,max(0,start+delta))
+                with patch.object(renderer,'volume',side_effect=[start,dest]),patch.object(renderer,'set_volume') as send:
+                    self.assertEqual(renderer.key(code),dest)
+                    if start==dest:send.assert_not_called()
+                    else:send.assert_called_once_with(dest)
+        with patch.object(renderer,'volume',side_effect=[28,29]),patch.object(renderer,'set_volume',side_effect=TimeoutError) as send:
+            self.assertEqual(renderer.key(115),29)
+            send.assert_called_once_with(29)
+
+    def test_volume_wait_keeps_remote_alive(self):
+        import time,os
+        from unittest.mock import Mock
+        remote=service.remote
+        cancel=threading.Event()
+        entered=threading.Event()
+        resume=threading.Event()
+        failed=threading.Event()
+        relay=Mock(ready=True,failed=False)
+        relay.read.return_value=[(115,1)]
+        def speaker(code):
+            entered.set()
+            resume.wait(4)
+            raise RuntimeError('temporary mismatch')
+        def report(kind,value):
+            if kind=='volume_error':failed.set()
+        def choose(*args):
+            time.sleep(.025)
+            return ([relay.sock] if not entered.is_set() else [],[],[])
+        with patch.object(remote.indicator,'Controller',return_value=relay), \
+                patch.object(remote,'open_remotes',side_effect=lambda:[os.open(os.devnull,os.O_RDONLY)]), \
+                patch.object(remote.select,'select',side_effect=choose),patch.object(remote.renderer,'key',side_effect=speaker):
+            thread=threading.Thread(target=remote.listen,args=(cancel,lambda:True,report,lambda:True),daemon=True)
+            thread.start()
+            try:
+                self.assertTrue(entered.wait(2))
+                time.sleep(1.7)
+                self.assertGreater(relay.step.call_count,10)
+                self.assertTrue(all(c.args==(True,) for c in relay.step.call_args_list))
+                resume.set()
+                self.assertTrue(failed.wait(2))
+                time.sleep(.1)
+                relay.close.assert_not_called()
+            finally:
+                resume.set()
+                cancel.set()
+                thread.join(2)
+            relay.close.assert_called_once()
+            self.assertFalse(thread.is_alive())
 
     def test_volume_toast(self):
         for v in (0,1,25,50):

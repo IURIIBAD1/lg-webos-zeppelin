@@ -10,7 +10,6 @@ import subprocess
 import sys
 import time
 
-OFF = Path(__file__).with_name('lg-indicator.off')
 EVENT = struct.Struct('@llHHi')
 GRAB = 0x40044590
 SOURCE = '/dev/input/event2'
@@ -18,10 +17,6 @@ DEST = '/dev/input/event3'
 KEYS = {(114,1):b'-', (114,2):b'<', (115,1):b'+', (115,2):b'>'}
 VOLUME = {val[0]:key for key,val in KEYS.items()}
 LEASE = 1.6
-
-
-def enabled():
-    return not OFF.exists()
 
 
 def supported():
@@ -88,7 +83,7 @@ def forward(sock,source,dest):
         fcntl.ioctl(source,GRAB,1)
         sock.sendall(b'R')
         until=time.monotonic()+LEASE-.3
-        while enabled() and time.monotonic()<until:
+        while time.monotonic()<until:
             ready=select.select([sock,source],[],[],.12)[0]
             if sock in ready:
                 msg=sock.recv(64)
@@ -109,7 +104,7 @@ def forward(sock,source,dest):
 
 
 def run(sock):
-    if not enabled() or not supported():return
+    if not supported():return
     flags=os.O_NONBLOCK|os.O_CLOEXEC
     source=os.open(SOURCE,os.O_RDONLY|flags)
     try:
@@ -122,7 +117,7 @@ def run(sock):
                 return 2
             # Discard events already delivered by LG before the exclusive interval.
             if select.select([source],[],[],0)[0]:return 2
-            if enabled():forward(sock,source,dest)
+            forward(sock,source,dest)
         finally:os.close(dest)
     finally:os.close(source)
 
@@ -148,10 +143,6 @@ class Controller:
 
     def step(self, healthy):
         now=time.monotonic()
-        if not enabled():
-            self.close()
-            self.failed=False
-            return
         if not healthy:
             self.close()
             return

@@ -196,6 +196,18 @@ def volume():
 def muted():
     return soap('GetMute')['CurrentMute'].lower() in ('1','true')
 
+def set_volume(level):
+    """Use the same 0..50 scale as volume(). UPnP 58/100 reads back as 28/50."""
+    if type(level) is not int or not 0<=level<=50:
+        raise ValueError('volume range')
+    body=json.dumps({'path':'player:volume','role':'value',
+                     'value':{'type':'i32_','i32_':level}}).encode()
+    request=http.Request(f'http://{BW}/api/setData',data=body,
+                         headers={'Content-Type':'application/json'})
+    with DIRECT.open(request,timeout=1.6) as result:
+        if json.loads(result.read(128)) is not True:
+            raise RuntimeError('volume rejected')
+
 def key(code):
     if code==113:
         new=not muted()
@@ -210,11 +222,12 @@ def key(code):
         time.sleep(.10)
         v=volume()
     dest=min(50,max(0,v+(1 if code==115 else -1)))
-    if dest!=v:
-        try:soap('SetVolume',DesiredVolume=2*dest)
-        except OSError:
-            # Only retry an absolute target, and only if a read proves it did not move.
-            if volume()==v:soap('SetVolume',DesiredVolume=2*dest)
+    if dest==v:return v
+    try:set_volume(dest)
+    except OSError:
+        # A lost response may follow a successful write. Never replay a relative step.
+        if volume()==dest:return dest
+        raise
     try:actual=volume()
     except OSError:
         time.sleep(.12)

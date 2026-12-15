@@ -1,7 +1,7 @@
-"""Volume listener with optional Magic Remote forwarding."""
+"""Volume listener with automatic Magic Remote forwarding."""
 import array, fcntl, os, select, struct, time
 from pathlib import Path
-import renderer, indicator, subprocess
+import renderer, indicator, subprocess, queue, threading
 
 EVENT = struct.Struct('@llHHi')
 KEYS = {113,114,115}
@@ -44,8 +44,30 @@ class Filter:
         self.last=(code,now)
         return True
 
+def volume_worker(pending,cancel,owned,report,lost):
+    """Serialize speaker I/O separately so network waits never block the remote."""
+    while not cancel.is_set():
+        try:code,stamp=pending.get(timeout=.25)
+        except queue.Empty:continue
+        if cancel.is_set() or time.monotonic()-stamp>.45:continue
+        try:
+            if not owned():
+                lost.set()
+                continue
+            if cancel.is_set() or time.monotonic()-stamp>.65:continue
+            value=renderer.key(code)
+            if not cancel.is_set():report('volume',value)
+        except Exception as e:
+            # One failed volume request says nothing about stream ownership.
+            if not cancel.is_set():report('volume_error',type(e).__name__)
+
+
 def listen(cancel,owned,report,healthy=lambda:False):
     gate=Filter()
+    pending=queue.Queue(maxsize=1)
+    lost=threading.Event()
+    worker=threading.Thread(target=volume_worker,args=(pending,cancel,owned,report,lost),daemon=True)
+    worker.start()
     relay=indicator.Controller()
     fds=[]
     refresh=0.
@@ -57,7 +79,11 @@ def listen(cancel,owned,report,healthy=lambda:False):
                 report('remotes',len(fds))
                 refresh=time.monotonic()+(60 if fds else 4)
             try:
-                relay.step(bool(fds) and healthy())
+                if lost.is_set():
+                    lost.clear()
+                    relay.close()
+                    relay.next=time.monotonic()+2
+                relay.step(bool(fds) and healthy() and worker.is_alive())
                 report('indicator','active' if relay.ready else 'fallback' if relay.failed else 'inactive')
                 inputs=fds+([relay.sock] if relay.sock else [])
                 for fd in select.select(inputs,[],[],.12)[0]:
@@ -71,22 +97,15 @@ def listen(cancel,owned,report,healthy=lambda:False):
                     if not presses: continue
                     code,value=presses[-1]
                     if not gate.process(code,value,time.monotonic()): continue
-                    try:
-                        if not cancel.is_set() and owned():
-                            report('volume',renderer.key(code))
-                        else:
-                            relay.close()
-                            relay.next=time.monotonic()+2
-                    except Exception as e:
-                        report('volume_error',type(e).__name__)
-                        relay.close()
-                        relay.next=time.monotonic()+2
+                    try:pending.put_nowait((code,time.monotonic()))
+                    except queue.Full:pass
             except (OSError,ValueError,subprocess.SubprocessError):
                 relay.close()
                 relay.failed=True
                 refresh=0.
                 cancel.wait(.4)
     finally:
+        cancel.set()
         relay.close()
         report('indicator','inactive')
         for fd in fds:os.close(fd)

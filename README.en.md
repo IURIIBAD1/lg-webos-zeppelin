@@ -1,12 +1,12 @@
-# Zeppelin PRO 2.3.0 for LG webOS
+# Zeppelin PRO 2.3.1 for LG webOS
 
-[Русский](README.md) · **English** · [Download 2.3.0](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.3.0)
+[Русский](README.md) · **English** · [Download 2.3.1](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.3.1)
 
 ![Preview with simulated values](docs/home-en.png)
 
 Play audio from LG TV apps on a **Bowers & Wilkins Zeppelin Pro Edition** over your home network. Use the LG remote to control volume. The TV app lets you connect the speaker, toggle automatic startup and inspect network statistics.
 
-**Version 2.3.0 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
+**Version 2.3.1 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
 
 This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The app remembers your language choice. By default it uses Russian for Russian TV locales and English otherwise. This project is unaffiliated with LG and Bowers & Wilkins.
 
@@ -15,7 +15,7 @@ This independent, experimental project runs a background service as root. It req
 | Component | Tested configuration |
 |---|---|
 | TV | LG OLED77C5RLA, webOS 26, firmware 43.21.77 |
-| Speaker | Zeppelin Pro Edition, firmware 1.12.3.0 |
+| Speaker | Zeppelin Pro Edition, firmware 1.12.3.1 |
 | Network | TV on Ethernet and speaker on 5 GHz Wi-Fi, both on the same trusted LAN |
 | TV apps | YouTube, Kinopoisk and VK Video |
 | Capture | ALSA `hw:0,13`, S32_LE, 48 kHz, stereo |
@@ -28,7 +28,7 @@ Automatic reconnection and volume control worked on the tested system. VK Video 
 
 1. Connect the TV and speaker to the same trusted IPv4 LAN. Allow local UPnP discovery. Audio is unencrypted. Keep ports private.
 2. On the TV, select **TV Speaker** as the sound output. Pause playback and disconnect other sources such as AirPlay from the Zeppelin. Set the speaker volume to a comfortable level.
-3. Save the [2.3.0 installer](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.0/Zeppelin-PRO-2.3.0.tar.gz) and its [SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.0/Zeppelin-PRO-2.3.0.tar.gz.sha256) in the same folder. Leave the installer archive compressed.
+3. Save the [2.3.1 installer](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.1/Zeppelin-PRO-2.3.1.tar.gz) and its [SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.1/Zeppelin-PRO-2.3.1.tar.gz.sha256) in the same folder. Leave the installer archive compressed.
 4. Open PowerShell in that folder. You need OpenSSH with `ssh` and `scp -O`. Run the following block and enter the TV address when prompted. Verify the TV's SSH host key on first connection. The installer does not need your Wi-Fi password.
 
 ```powershell
@@ -42,7 +42,7 @@ Only continue if you see user ID `0`, Python 3.9 or newer and `READY`. Homebrew 
 5. Run the entire block below in the same PowerShell window. It checks the archive before transferring it to the TV.
 
 ```powershell
-$file = 'Zeppelin-PRO-2.3.0.tar.gz'
+$file = 'Zeppelin-PRO-2.3.1.tar.gz'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 $stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXX') | Select-Object -Last 1
@@ -53,17 +53,19 @@ ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Wait for `APP VERIFIED 2.3.0`. The installer verifies the payload and builds a private IPK. Installing without IP addresses clears the speaker selection, including when upgrading from 2.0.0, 2.1.0 or 2.1.1.
+Wait for `APP VERIFIED 2.3.1`. The installer verifies the payload and builds a private IPK. Installing without IP addresses clears the speaker selection, including when upgrading from 2.0.0, 2.1.0 or 2.1.1.
 
 6. Open **Home → Zeppelin PRO → Choose speaker**. Select the room with the LG remote. Play a video and listen for audio on Zeppelin.
 
-## New in 2.3.0
+## New in 2.3.1
 
-**Settings → Hide LG volume indicator** is on by default. VOL− and VOL+ control the speaker while streaming. The Zeppelin bar is larger and sits farther left. Turn the switch off to restore normal LG handling. The TV remembers your choice.
+The volume control now goes past 28. Both the remote and the app use the speaker’s native 0–50 scale. Previously, the UPnP command for 29 could leave the speaker at 28.
+
+On compatible TVs the LG symbol is hidden automatically while streaming. The settings switch has been removed. The large Zeppelin bar now sits on the right in the LG indicator area. Waiting for the speaker no longer blocks remote handling.
 
 Hiding is limited to the tested Magic Remote configuration on OLED77C5RLA with firmware 43.21.77. The service temporarily takes exclusive access to one remote input and forwards other keys and pointer events through a second compatible LG input without logging them. Simultaneous use of a second remote is untested. Stopping playback, losing contact or a service timeout returns control to LG automatically. The LG icon may appear during reconnection. Other models, firmware versions or incompatible inputs keep normal LG handling.
 
-From 2.2.0 or 2.2.1, open **Settings → Check for updates** and confirm installation. Audio pauses briefly. The TV keeps pairing and autostart.
+From 2.2.0, 2.2.1 or 2.3.0, open **Settings → Check for updates** and confirm installation. Audio pauses briefly. The TV keeps pairing and autostart.
 
 ## New in 2.2.1
 
@@ -134,7 +136,7 @@ ssh "root@$tv" 'python3 -B /var/lib/webosbrew/zeppelin-pcm24/manager.py disable'
 
 Look for `STOPPED RESTORED` and check the LG output. If restoration is pending, keep `restore.json` and try again when the TV is fully awake. Use **Подключить** to reconnect.
 
-Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-before-2.3.0` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
+Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-before-2.3.1` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
 
 ## Offline checks
 
