@@ -1,7 +1,7 @@
 """LG -> Zeppelin. Keep a single L24 stream through webOS app changes."""
 import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
-import discovery, osd
+import discovery, osd, lagwatch
 import pcmstream, remote, renderer as bw, tvroute as tv
 
 RUN=Path('/tmp/zeppelin-pcm24-run')
@@ -15,6 +15,7 @@ shutdown=threading.Event()
 halted=False
 session=None
 last_log={}
+awaiting_normal=False
 confirmed=0.
 def contact(live):
     global confirmed
@@ -67,6 +68,10 @@ def status(phase,live=None):
                     lastGapMs=live.interval_max,late=live.late,overruns=live.overruns,
                     receiver=live.receiver,reportCount=live.reports,
                     reportAge=round(max(0,now-live.rr_time),1) if live.rr_time else None)
+        state,lag,at=live.lag.result
+        info['positionState']=state if now-at<25 else 'waiting'
+        if lag is not None and now-at<25:info['positionOffsetMs']=round(lag*1000)
+        info['lagBlocked']=live.lag_blocked
         live.interval_max=0
     write(RUN/'status.json',info)
 
@@ -156,6 +161,9 @@ def begin(transport):
             clock.close()
         raise
     live.network_clock = clock
+    live.lag=lagwatch.Monitor()
+    live.lag_checked=0.
+    live.lag_logged=live.lag_blocked=False
     cancel=threading.Event()
     def owner():
         return (not live.done.is_set() and tv.actual()==tv.OPT and
@@ -179,6 +187,7 @@ def begin(transport):
     if tv.power()!='Active' or shutdown.is_set():raise RuntimeError('TV sleeping')
     tv.acquire()
     keys.start()
+    threading.Thread(target=live.lag.watch,args=(live,bw.position,cancel),daemon=True).start()
     current_volume()
     log('stream_start','L24/48000/2 '+live.transport)
     status('streaming',live)
@@ -200,6 +209,43 @@ def paired():
         shutdown.set()  # The supervisor starts a fresh process with the new pair.
         return False
     verified_until = time.monotonic()+25
+    return True
+
+
+def check_lag(live):
+    global awaiting_normal
+    state,lag,at=live.lag.result
+    now=time.monotonic()
+    if not at or now-at>5 or at==live.lag_checked:return False
+    live.lag_checked=at
+    detail=live.transport+' '+str(round(lag*1000))+' ms' if lag is not None else live.transport
+    if state=='normal' and lag is not None:
+        live.lag_blocked=False
+        if awaiting_normal:
+            log('lag_recovered',detail)
+            awaiting_normal=False
+        elif not live.lag_logged:log('position_baseline',detail)
+        live.lag_logged=True
+    if state=='high' and not live.lag_blocked:log('lag_suspected',detail)
+    if state!='confirmed' or live.lag_blocked:return False
+    # Recheck the exact URI and route just before stopping our own stream.
+    try:
+        if (pending_transport or shutdown.is_set() or live.done.is_set() or not tv.owns()
+                or tv.power()!='Active' or bw.state()!='PLAYING' or bw.source()!=live.uri
+                or preferred_transport(live.transport)!=live.transport):
+            return False
+    except Exception:
+        return False
+    now=time.monotonic()
+    if (shutdown.is_set() or now-at>5 or not lagwatch.valid(live,now)
+            or session is None or session[0] is not live or session[1].is_set()):
+        return False
+    if awaiting_normal or not lagwatch.reserve(RUN/'lag-restarts.json',now):
+        live.lag_blocked=True
+        log('lag_blocked',detail)
+        return False
+    awaiting_normal=True
+    log('lag_reconnect',detail)
     return True
 
 
@@ -261,6 +307,10 @@ def tick():
     if state!='PLAYING':
         raise RuntimeError('renderer or capture disconnected')
     contact(live)
+    if check_lag(live):
+        finish()
+        status('retry')
+        return .5
     change=RUN/'volume.refresh'
     if change.exists() or time.time()-last_log.get('volumeTime',0)>12:
         change.unlink(missing_ok=True)

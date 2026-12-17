@@ -110,7 +110,7 @@ def discover_controls():
     return {}
 
 
-def send_soap(url, service, action, fields):
+def send_soap(url, service, action, fields, timeout=2.2):
     args = '<InstanceID>0</InstanceID>'
     if service == SERVICE_NAMESPACE + 'RenderingControl:2':
         args += '<Channel>Master</Channel>'
@@ -119,7 +119,7 @@ def send_soap(url, service, action, fields):
             f'<s:Body><u:{action} xmlns:u="{service}">{args}</u:{action}></s:Body></s:Envelope>')
     req = http.Request(url, data=body.encode(), headers={
         'Content-Type':'text/xml; charset=utf-8','SOAPAction':f'"{service}#{action}"'})
-    with UPNP_HTTP.open(req,timeout=2.2) as res:
+    with UPNP_HTTP.open(req,timeout=timeout) as res:
         root=ET.fromstring(res.read(262144))
     return {p.tag.split('}')[-1]:p.text or '' for p in root.iter()}
 
@@ -144,6 +144,11 @@ def soap(action, **fields):
             raise
         _control_urls = controls
         return send_soap(controls[kind], service, action, fields)
+
+def position():
+    # A probe timeout is not a reason to run device discovery.
+    return send_soap(_control_urls['AVTransport'],SERVICE_NAMESPACE+'AVTransport:2',
+                     'GetPositionInfo',{},timeout=.4)
 
 def source():
     return soap('GetMediaInfo')['CurrentURI']
