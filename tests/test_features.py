@@ -107,6 +107,69 @@ class Features(unittest.TestCase):
         add(1,0,age=28)
         self.assertFalse(h.summary(2)['reports'])
 
+    def test_magic_remote_boot_order(self):
+        import indicator as g
+        with tempfile.TemporaryDirectory() as tmp, patch.object(g,'SYS_INPUT',Path(tmp)):
+            def device(index,name):
+                path=Path(tmp)/('event'+str(index))/'device'
+                path.mkdir(parents=True,exist_ok=True)
+                (path/'name').write_text(name+'\n')
+            device(2,g.NAMES[0])
+            device(3,g.NAMES[1])
+            self.assertEqual(g.find_pair(),('event2','event3'))
+            device(2,'Bluetooth-audio-source')
+            device(3,g.NAMES[0])
+            device(4,g.NAMES[1])
+            device(5,'LGE M-RCU - Builtin [2]')
+            self.assertEqual(g.find_pair(),('event3','event4'))
+            device(11,g.NAMES[0])
+            self.assertIsNone(g.find_pair())
+            device(3,'LGE RCU')
+            self.assertEqual(g.find_pair(),('event11','event4'))
+            device(4,'LGE M-RCU - Builtin [1] copy')
+            self.assertIsNone(g.find_pair())
+            with patch.object(g,'supported',return_value=True),patch.object(g.os,'open') as op:
+                self.assertEqual(g.run(None),3)
+                op.assert_not_called()
+
+    def test_missing_remote_retries_are_bounded(self):
+        import indicator as g
+        from unittest.mock import Mock
+        c=g.Controller()
+        with patch.object(g.time,'monotonic',return_value=100):
+            for delay in (1,2,4):
+                c.proc=Mock(returncode=3)
+                c.proc.poll.return_value=3
+                c.step(True)
+                self.assertEqual(c.next,100+delay)
+                self.assertFalse(c.failed)
+            c.proc=Mock(returncode=3)
+            c.proc.poll.return_value=3
+            c.step(True)
+            self.assertTrue(c.failed)
+
+    def test_reused_input_node_is_rejected(self):
+        import indicator as g
+        with patch.object(g,'matches',side_effect=[True,False]),patch.object(g,'bits') as bits:
+            self.assertFalse(g.compatible(('event3','event4'),5,6))
+            bits.assert_not_called()
+
+    def test_remote_disappears_during_discovery(self):
+        import indicator as g
+        from unittest.mock import Mock
+        with patch.object(g,'supported',return_value=True),patch.object(g,'find_pair',side_effect=FileNotFoundError):
+            self.assertEqual(g.run(None),3)
+        c=g.Controller()
+        c.sock=Mock()
+        c.sock.recv.side_effect=ConnectionResetError
+        c.proc=Mock(returncode=3)
+        c.proc.poll.return_value=3
+        self.assertEqual(c.read(),[])
+        self.assertIsNone(c.sock)
+        c.step(True)
+        self.assertEqual(c.discovery_retries,1)
+        self.assertFalse(c.failed)
+
     def test_indicator_forwarding(self):
         import indicator as g
         pack=lambda t,c,v:g.EVENT.pack(42,19,t,c,v)

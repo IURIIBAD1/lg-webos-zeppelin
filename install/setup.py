@@ -11,8 +11,8 @@ JS=ID+'.service'
 APP=PALM/'applications'/ID
 SVC=PALM/'services'/JS
 PKG=PALM/'packages'/ID
-BACK=HOME/'zeppelin-pro-backup-before-2.3.1'
-VERSION='2.3.1'
+BACK=HOME/'zeppelin-pro-backup-before-2.3.2'
+VERSION='2.3.2'
 os.umask(0o077)
 def run(*a):
     subprocess.run(list(map(str,a)),check=True,timeout=50)
@@ -71,7 +71,7 @@ def prepare():
         h=INIT/name
         if os.path.lexists(h) and (not h.is_symlink() or os.readlink(h)!=str(ROOT/file)):raise RuntimeError('Unexpected hook '+name)
     old=json.loads((APP/'appinfo.json').read_text()) if (APP/'appinfo.json').is_file() else {}
-    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0','2.1.1','2.1.2','2.2.0','2.2.1','2.3.0',VERSION)):raise RuntimeError('Unexpected app version')
+    if old and (old.get('id')!=ID or old.get('version') not in ('1.1.0','2.0.0','2.1.0','2.1.1','2.1.2','2.2.0','2.2.1','2.3.0','2.3.1',VERSION)):raise RuntimeError('Unexpected app version')
     if not BACK.exists():
         temp=BACK.with_name(BACK.name+'.staging')
         temp.mkdir(mode=0o700)

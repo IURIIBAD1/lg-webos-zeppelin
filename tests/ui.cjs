@@ -9,7 +9,7 @@ const {pathToFileURL}=require('node:url');
  let errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.addInitScript(()=>{
    window.calls=[];
-   window.fixture={returnValue:true,appVersion:'2.3.1',indicatorState:'active',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
+   window.fixture={returnValue:true,appVersion:'2.3.2',indicatorState:'active',locale:'ru-RU',phase:'streaming',paired:true,auto:true,autoCapable:true,speakerName:'Гостиная',volume:18,muted:false,network:{type:'wifi',frequency:5220,channel:44,ssid:'Studio Wi-Fi',signalLevel:-56},source:'youtube.leanback.v4',format:'L24/48000/2',elapsed:2841.2,since:1346,connectMs:1280,signal:true,profile:'-100',displayOffset:600,transport:'UDP',maxGapMs:13.99,reportAge:1.9,packets:710301,overruns:0,receiver:{lost:0,jitterMs:1.979},history:{intervals:12,reports:true,chart:Array.from({length:60},(_,i)=>i<20?-1:i===24?3:i===40?2:1),late:1,loss:3,overruns:0,breaks:1}};
    if(sessionStorage.getItem('newRelease'))window.fixture.update={state:'new',version:'2.4.1'};
    window.PalmServiceBridge=function(){
     this.cancel=function(){};
@@ -77,8 +77,8 @@ const {pathToFileURL}=require('node:url');
  await checkUpdate('new','2.4.0','Доступно обновление 2.4.0',orange);
  await checkUpdate('error',undefined,'Не удалось проверить обновления',red);
  await checkUpdate('ahead','2.1.0','Версия на ТВ новее релиза на GitHub');
- await checkUpdate('current','2.3.1','Установлена последняя версия 2.3.1',green);
- assert.match(await read('version'),/2\.3\.1/);
+ await checkUpdate('current','2.3.2','Установлена последняя версия 2.3.2',green);
+ assert.match(await read('version'),/2\.3\.2/);
  await snap('language-ru');
  await press('ArrowRight ArrowRight Enter');
  assert.equal(await selected(),'langEn');
@@ -87,7 +87,7 @@ const {pathToFileURL}=require('node:url');
  assert.equal(await read('main'),'Connected');
  await checkUpdate('error',undefined,'Could not check for updates',red);
  await checkUpdate('new','2.4.0','Update available 2.4.0',orange);
- await checkUpdate('current','2.3.1','You have the latest version 2.3.1',green);
+ await checkUpdate('current','2.3.2','You have the latest version 2.3.2',green);
  await snap('language-en');
  await page.reload();
  assert.equal(await read('main'),'Connected');
