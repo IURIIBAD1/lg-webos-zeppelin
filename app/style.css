@@ -41,6 +41,10 @@ h2{font-size:52px;color:#fff;margin:0}#metrics{display:grid;grid-template-column
 #chart .s0{background:#8499ab}#chart .s1{background:#67e7c7}#chart .s2{background:#ffcb88}#chart .s3{background:#ff867c}
 .sheet p{font-size:28px;color:#9ebbc6;margin:24px 0 0;line-height:1.3}
 #health{color:#d8f6fc}#settings{margin-top:42px}
+#eventsButton{margin-left:auto;min-height:67px;font-size:28px}
+#events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:50px;margin-top:30px}
+#events div{display:flex;align-items:center;min-height:69px;border-top:1px solid #345460;color:#ebf9fc;font-size:26px}
+#events time{color:#76edd4;margin-right:22px;font-size:23px;font-variant-numeric:tabular-nums}
 .choiceRow{padding-top:27px;border-top:1px solid #36535f;font-size:30px;color:#d1e4eb}.choiceRow button{min-width:420px;margin-right:35px}
 #latest{display:flex;align-items:center;line-height:1.3}
 #latest[data-state=current]{color:#79efd2}

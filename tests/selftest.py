@@ -96,7 +96,7 @@ class Test(unittest.TestCase):
                 tvroute.restore()
                 self.assertEqual(state,{**orig,'soundOutput':'external_arc'})
     def test_power_and_reconnect(self):
-        with patch.object(service.tv,'power',side_effect=['Suspend','Active','Active']),patch.object(service.tv,'read'),patch.object(service.tv,'eligible',return_value=True),patch.object(service.bw,'available',side_effect=[False,True]),patch.object(service,'finish') as stop,patch.object(service,'begin') as start,patch.object(service,'status'),patch.object(service,'session',object()):
+        with patch.object(service.tv,'power',side_effect=['Suspend','Active','Active']),patch.object(service.tv,'read'),patch.object(service.tv,'eligible',return_value=True),patch.object(service.guard,'poll',side_effect=[False,True]),patch.object(service,'finish') as stop,patch.object(service,'begin') as start,patch.object(service,'status'),patch.object(service,'session',object()):
             service.tick()
             stop.assert_called_once()
             service.session=None

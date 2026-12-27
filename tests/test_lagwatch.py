@@ -177,7 +177,7 @@ class Recovery(unittest.TestCase):
         created=[]
         with ExitStack() as stack:
             stack.enter_context(patch.object(service.time,'monotonic',side_effect=lambda:current[0]))
-            for obj,name in [(service.tv,'read'),(service.tv,'eligible'),(service,'paired'),(service.bw,'available')]:
+            for obj,name in [(service.tv,'read'),(service.tv,'eligible'),(service,'paired'),(service.guard,'poll')]:
                 stack.enter_context(patch.object(obj,name,return_value=True))
             for name in ('status','current_volume','restoring'):
                 stack.enter_context(patch.object(service,name))

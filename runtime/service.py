@@ -1,10 +1,11 @@
 """LG -> Zeppelin. Keep a single L24 stream through webOS app changes."""
 import json, os, signal, subprocess, sys, threading, time
 from pathlib import Path
-import discovery, osd, lagwatch
+import discovery, osd, lagwatch, connection
 import pcmstream, remote, renderer as bw, tvroute as tv
 
 RUN=Path('/tmp/zeppelin-pcm24-run')
+guard=connection.Guard()
 VK_TCP_FLAG=Path(__file__).with_name('vk-rtp-tcp.enabled')
 VK_VIDEO='vkvideo'
 APP_MANAGER='com.webos.applicationManager/'
@@ -57,6 +58,8 @@ def log(kind,value=''):
 
 def status(phase,live=None):
     info=dict(phase=phase,updated=int(time.time()),pid=os.getpid(),**last_log)
+    info['connectionEvents']=guard.events
+    if phase=='speaker_busy':info['busyReason']=guard.reason
     if live:
         now=time.monotonic()
         info.update(transport=live.transport,clockRequests=live.network_clock.requests if live.network_clock else None,dscp=live.dscp,qosError=live.qosError,packets=live.n,nonSilentPackets=live.nonzero,lowByteNonzero=live.low,
@@ -175,7 +178,7 @@ def begin(transport):
     keys=threading.Thread(target=remote.listen,args=(cancel,owner,log,healthy),daemon=True)
     session=(live,cancel,keys)
     status('connecting')
-    bw.start(live.uri)
+    bw.start(live.uri,guard.empty_ready,guard.remember)
     if not live.sent.wait(6) or live.done.is_set():
         raise RuntimeError('no L24 packets '+live.reason)
     for _ in range(15):
@@ -189,6 +192,7 @@ def begin(transport):
     keys.start()
     threading.Thread(target=live.lag.watch,args=(live,bw.position,cancel),daemon=True).start()
     current_volume()
+    guard.connected()
     log('stream_start','L24/48000/2 '+live.transport)
     status('streaming',live)
 
@@ -249,10 +253,15 @@ def check_lag(live):
     return True
 
 
+def can_recover():
+    return (session is None and not halted and not shutdown.is_set()
+            and tv.power()=='Active' and tv.eligible(tv.read()) and not shutdown.is_set())
+
 def tick():
     global halted
     state=tv.power()
     if state!='Active':
+        guard.reset()
         halted=False
         if session or tv.JOURNAL.exists():finish()
         status('standby')
@@ -260,17 +269,21 @@ def tick():
     if not session:
         if tv.JOURNAL.exists() and not restoring():raise RuntimeError('pending rollback')
         if halted:
+            guard.reset()
             status('released')
             return 4
         if not tv.eligible(tv.read()):
+            guard.reset()
             status('other_output')
             return 4
         if not paired():
+            guard.pending=None
+            guard.note('offline')
             status('searching')
             return 10
-        if not bw.available():
+        if not guard.poll(can_recover):
             status('speaker_busy')
-            return 5
+            return 1 if guard.reason=='closing' else 5
         connect()
         return 1
     live,_,_=session
@@ -333,6 +346,8 @@ def run():
                 if session and session[0].n>5000:retry=3
             except Exception as e:
                 failures+=1
+                guard.pending=None
+                guard.note('timeout' if isinstance(e,TimeoutError) else 'interrupted' if session else 'retry')
                 log('wait',type(e).__name__+' '+(str(e) if isinstance(e,RuntimeError) else ''))
                 delay=1
                 if not session or not session[2].is_alive() or session[0].done.is_set() or failures>=2:

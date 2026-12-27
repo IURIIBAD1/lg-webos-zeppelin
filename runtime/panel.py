@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import renderer as bw, tvroute as tv, manager
 from service import RUN
-import discovery, insights, updater, osd
+import discovery, insights, updater, osd, connection
 monitor=insights.Monitor()
 choices=[]
 scanned=0.
@@ -26,6 +26,8 @@ def playback():
 
 def status():
     data=playback()
+    if 'connectionEvents' not in data:
+        data['connectionEvents']=connection.Guard().events
     config=discovery.read()
     data.update(monitor.data.copy())
     data['installState']=updater.state().get('state','idle')
