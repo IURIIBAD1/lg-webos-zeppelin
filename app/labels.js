@@ -4,6 +4,7 @@ waitingSpeaker:['Ожидание колонки','Waiting for speaker'],recover
 why_starting:['Колонка готовится к воспроизведению','Speaker is getting ready'],
 why_previous:['Проверяем прошлое подключение ТВ','Checking the previous TV session'],
 why_closing:['Завершаем прошлый сеанс ТВ','Closing the previous TV session'],
+why_replacing:['Возобновляем поток после зависшей паузы','Recovering a stalled stream'],
 why_recovered:['Соединение с ТВ восстановлено','TV connection restored'],
 why_uncertain:['Плеер ещё не подтвердил готовность','Player readiness not confirmed'],
 why_paused:['Воспроизведение на паузе','Playback paused'],

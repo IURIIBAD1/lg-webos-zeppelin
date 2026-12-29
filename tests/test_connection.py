@@ -30,6 +30,7 @@ class Test(unittest.TestCase):
         self.uri=mock(c.bw,'source',URI)
         self.transport=mock(c.bw,'state','PLAYING')
         self.player=mock(c.bw,'player',{'state':'playing'})
+        self.position=mock(c.bw,'position',{'TrackURI':URI})
         self.inputs=mock(c,'inputs',(['upnp'],True))
         self.soap=mock(c.bw,'soap',None)
         self.allowed=Mock(return_value=True)
@@ -125,12 +126,86 @@ class Test(unittest.TestCase):
         self.uri.return_value=''
         self.inputs.return_value=([],True)
         self.assertFalse(self.poll())
-        self.assertFalse(self.g.empty_ready())
+        self.assertFalse(self.g.start_ready())
         self.assertTrue(self.poll())
-        self.assertTrue(self.g.empty_ready())
+        self.assertTrue(self.g.start_ready())
         self.inputs.return_value=(['airplay'],True)
-        self.assertRaises(RuntimeError,c.bw.start,'new',self.g.empty_ready)
+        self.assertRaises(RuntimeError,c.bw.start,'new',self.g.start_ready)
         self.soap.assert_not_called()
+
+    def idle_pause(self, uri=URI):
+        self.transport.return_value='PAUSED_PLAYBACK'
+        self.player.return_value={'state':'stopped'}
+        self.inputs.return_value=([],True)
+        self.uri.return_value=uri
+        self.position.return_value={'TrackURI':uri}
+
+    def test_idle_previous_after_ineffective_stop(self):
+        self.idle_pause()
+        self.g.attempted=URI
+        self.assertFalse(self.poll())
+        self.assertTrue(self.poll())
+        new=URI[:-1]+'3'
+        self.uri.side_effect=[URI,new]
+        c.bw.start(new,self.g.start_ready,self.g.remember)
+        self.assertEqual([x.args[0] for x in self.soap.call_args_list],['SetAVTransportURI','Play'])
+        self.assertTrue(self.g.ours(new))
+        self.g.connected()
+        self.assertEqual([x[1] for x in self.g.events],['previous','replacing','recovered'])
+
+    def test_idle_empty_after_clear(self):
+        self.idle_pause('')
+        self.assertFalse(self.poll())
+        self.assertTrue(self.poll())
+        self.assertTrue(self.g.start_ready())
+        self.assertFalse(self.g.start_ready())
+
+    def test_foreign_pause_or_track(self):
+        for uri,track in [(URI+'x',URI+'x'),(URI,'other'),('','other'),('',None)]:
+            self.idle_pause(uri)
+            self.position.return_value={'TrackURI':track}
+            self.assertFalse(self.poll())
+            self.assertFalse(self.poll())
+            self.assertFalse(self.g.start_ready())
+        self.soap.assert_not_called()
+
+    def test_idle_incomplete_active_or_cancelled(self):
+        self.idle_pause()
+        for response in (([],False),(['upnp'],True),(['bluetooth'],True)):
+            self.inputs.return_value=response
+            self.assertFalse(self.poll())
+            self.assertFalse(self.poll())
+        self.inputs.return_value=([],True)
+        self.allowed.return_value=False
+        self.assertFalse(self.poll())
+        self.assertFalse(self.poll())
+        self.soap.assert_not_called()
+
+    def test_changed_during_idle_preflight(self):
+        for change in ('source','track','state','player','input','stale'):
+            self.idle_pause()
+            self.assertFalse(self.poll())
+            self.assertTrue(self.poll())
+            if change=='source':self.uri.return_value='other'
+            if change=='track':self.position.return_value={'TrackURI':'other'}
+            if change=='state':self.transport.return_value='STOPPED'
+            if change=='player':self.player.return_value={'state':'playing'}
+            if change=='input':self.inputs.return_value=(['airplay'],False)
+            if change=='stale':self.clock.return_value+=11
+            self.assertRaises(RuntimeError,c.bw.start,'new',self.g.start_ready)
+            self.soap.assert_not_called()
+
+    def test_recheck_after_receiver_timeout(self):
+        self.idle_pause()
+        self.assertFalse(self.poll())
+        self.assertTrue(self.poll())
+        self.position.side_effect=TimeoutError
+        self.assertRaises(TimeoutError,c.bw.start,'new',self.g.start_ready)
+        self.soap.assert_not_called()
+        self.position.side_effect=None
+        self.assertFalse(self.poll())
+        self.assertTrue(self.poll())
+        self.assertTrue(self.g.start_ready())
 
     def test_transition_does_not_take_over(self):
         self.transport.return_value='TRANSITIONING'

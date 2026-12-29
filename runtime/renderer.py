@@ -171,7 +171,7 @@ def available():
     # Immediately after boot the player may be empty until it has loaded media.
     return data == {} and transport == 'NO_MEDIA_PRESENT' and source() == ''
 
-def start(uri, empty_ready=None, remember=None):
+def start(uri, ready=None, remember=None):
     meta = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
             'xmlns:dc="http://purl.org/dc/elements/1.1/" '
             'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
@@ -179,7 +179,7 @@ def start(uri, empty_ready=None, remember=None):
             '<dc:title>LG TV PCM 24/48</dc:title><upnp:class>object.item.audioItem</upnp:class>'
             '<res protocolInfo="rtsp-rtp-udp:*:audio/L24;rate=48000;channels=2:*">'
             f'{escape(uri)}</res></item></DIDL-Lite>')
-    if not available() and not (empty_ready and empty_ready()):
+    if not (ready or available)():
         raise RuntimeError('renderer occupied')
     soap('SetAVTransportURI',CurrentURI=uri,CurrentURIMetaData=meta)
     if source()!=uri:

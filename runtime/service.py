@@ -178,7 +178,10 @@ def begin(transport):
     keys=threading.Thread(target=remote.listen,args=(cancel,owner,log,healthy),daemon=True)
     session=(live,cancel,keys)
     status('connecting')
-    bw.start(live.uri,guard.empty_ready,guard.remember)
+    def ready():
+        return (not shutdown.is_set() and tv.power()=='Active' and tv.eligible(tv.read())
+                and guard.start_ready() and not shutdown.is_set())
+    bw.start(live.uri,ready,guard.remember)
     if not live.sent.wait(6) or live.done.is_set():
         raise RuntimeError('no L24 packets '+live.reason)
     for _ in range(15):

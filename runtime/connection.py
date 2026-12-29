@@ -11,7 +11,7 @@ import renderer as bw
 ROOT = Path(__file__).resolve().parent
 SOURCES = ('bluetooth', 'airplay', 'spotify', 'spdif', 'audiogum', 'avs', 'qplay', 'Multiroom', 'upnp')
 CODES = set(SOURCES) | {'starting', 'previous', 'paused', 'occupied', 'uncertain',
-                        'timeout', 'retry', 'offline', 'closing', 'recovered', 'interrupted'}
+                        'timeout', 'retry', 'offline', 'closing', 'replacing', 'recovered', 'interrupted'}
 
 
 def save(path, data):
@@ -57,7 +57,8 @@ class Guard:
         self.reason = None
         self.pending = None
         self.attempted = None
-        self.relaxed = False
+        self.empty_candidate = False
+        self.idle_candidate = None
 
     def note(self, reason):
         if reason == self.reason:
@@ -69,7 +70,8 @@ class Guard:
 
     def reset(self):
         self.pending = None
-        self.relaxed = False
+        self.empty_candidate = False
+        self.idle_candidate = None
         self.note(None)
 
     def connected(self):
@@ -100,14 +102,36 @@ class Guard:
         self.pending = (key, now)
         return old is not None and old[0] == key and 4 <= now-old[1] <= 20
 
-    def empty_ready(self):
+    def idle_pause(self, uri):
+        # A disconnected TV can leave the renderer paused indefinitely even
+        # after a successful Stop. Require an idle player and no foreign track.
+        if uri != '' and not self.ours(uri):
+            return False
+        track = bw.position().get('TrackURI')
+        return track == '' or track == uri
+
+    def start_ready(self):
+        """Check again immediately before SetAVTransportURI, even if UPnP changed."""
+        if self.idle_candidate is not None:
+            uri, checked = self.idle_candidate
+            self.idle_candidate = None
+            if (inputs() == ([], True) and bw.state() == 'PAUSED_PLAYBACK'
+                    and bw.player().get('state') == 'stopped' and self.idle_pause(uri)
+                    and bw.source() == uri and time.monotonic()-checked < 10):
+                self.attempted = uri or 'empty'
+                self.note('replacing')
+                return True
+            return False
+        if not self.empty_candidate:
+            return bw.available()
         # An empty player alone is insufficient to take over a STOPPED renderer.
-        return (self.relaxed and inputs() == ([], True) and bw.state() == 'STOPPED'
+        return (inputs() == ([], True) and bw.state() == 'STOPPED'
                 and bw.player() == {} and bw.source() == '')
 
     def poll(self, can_act):
         """Called only by the single supervisor worker without a live local session."""
-        self.relaxed = False
+        self.idle_candidate = None
+        self.empty_candidate = False
         ready = bw.available()
         active, complete = inputs()
         other = next((name for name in active if name != 'upnp'), None)
@@ -121,6 +145,17 @@ class Guard:
         transport, player, uri = bw.state(), bw.player(), bw.source()
         if transport == 'TRANSITIONING' or player.get('state') in ('buffering','starting','transitioning'):
             reason = 'starting'
+        elif transport == 'PAUSED_PLAYBACK' and player.get('state') == 'stopped':
+            # Do not keep sending Stop. Replace only a confirmed orphan or an
+            # empty transport after two stable reads plus a final preflight.
+            if complete and not active and self.idle_pause(uri):
+                self.note('previous' if uri else 'starting')
+                if self.repeat(('idle_pause', uri)) and can_act():
+                    self.idle_candidate = (uri, time.monotonic())
+                    self.pending = None
+                    return True
+                return False
+            reason = 'paused'
         elif self.ours(uri) and transport in ('PAUSED_PLAYBACK','PLAYING'):
             reason = 'previous'
             if (complete and active in ([], ['upnp']) and
@@ -139,8 +174,8 @@ class Guard:
             return False
         elif complete and not active and not uri and transport == 'STOPPED' and player == {}:
             self.note('starting')
-            self.relaxed = self.repeat(('empty', transport))
-            return self.relaxed and can_act()
+            self.empty_candidate = self.repeat(('empty', transport))
+            return self.empty_candidate and can_act()
         elif transport == 'PAUSED_PLAYBACK' or player.get('state') == 'paused':
             reason = 'paused'
         elif 'upnp' in active and uri:
