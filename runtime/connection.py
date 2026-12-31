@@ -10,7 +10,8 @@ import renderer as bw
 
 ROOT = Path(__file__).resolve().parent
 SOURCES = ('bluetooth', 'airplay', 'spotify', 'spdif', 'audiogum', 'avs', 'qplay', 'Multiroom', 'upnp')
-CODES = set(SOURCES) | {'starting', 'previous', 'paused', 'occupied', 'uncertain',
+CODES = set(SOURCES) | {'manual', 'deferred', 'resync', 'synced',
+                        'starting', 'previous', 'paused', 'occupied', 'uncertain',
                         'timeout', 'retry', 'offline', 'closing', 'replacing', 'recovered', 'interrupted'}
 
 

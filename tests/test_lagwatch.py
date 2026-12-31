@@ -88,9 +88,11 @@ class Timing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'budget.json'
             self.assertTrue(lag.reserve(path,15))
-            self.assertFalse(lag.reserve(path,614))
+            self.assertFalse(lag.reserve(path,194))
             self.assertTrue(lag.reserve(path,615))
-            self.assertFalse(lag.reserve(path,2400))
+            self.assertFalse(lag.reserve(path,1214))
+            self.assertTrue(lag.reserve(path,1215))
+            self.assertTrue(lag.reserve(path,2400))
             self.assertTrue(lag.reserve(path,3616))
             path.write_text('broken')
             self.assertFalse(lag.reserve(path,5000))
@@ -106,6 +108,7 @@ class Recovery(unittest.TestCase):
         self.live.lag.observe('high',1.671,129.)
         root=Path(stack.enter_context(tempfile.TemporaryDirectory()))
         stack.enter_context(patch.multiple(service,RUN=root,halted=False,confirmed=130.,
+            guard=service.connection.Guard(root),prefer_clock=False,tcp_failed=False,
             session=(self.live,self.cancel,None),pending_transport=None,awaiting_normal=False))
         stack.enter_context(patch.object(service.time,'monotonic',return_value=130.))
         self.owns=stack.enter_context(patch.object(service.tv,'owns',return_value=True))
@@ -129,6 +132,46 @@ class Recovery(unittest.TestCase):
         self.source.return_value='other'
         self.assertFalse(service.check_lag(self.live))
         self.assertFalse((service.RUN/'lag-restarts.json').exists())
+
+    def confirm_at(self,now,delay=1.84):
+        x=self.live
+        x.last=x.last_signal=now
+        x.n=round((now-x.first)*250)
+        x.lag.observe('high',delay,now-7.)
+        x.lag.observe('high',delay,now)
+        with patch.object(service.time,'monotonic',return_value=now):
+            return service.check_lag(x)
+
+    def test_three_independent_incidents_within_an_hour(self):
+        # Replay relative gaps between three confirmed delays on one boot.
+        with patch.object(service.VK_TCP_FLAG.__class__,'is_file',return_value=True):
+            for now,offset in ((130.,1.670),(820.,1.717),(2690.,1.847)):
+                self.assertTrue(self.confirm_at(now,offset))
+                self.assertTrue(service.prefer_clock)
+                self.live.lag.result=('normal',.12,now+20)
+                with patch.object(service.time,'monotonic',return_value=now+20):
+                    self.assertFalse(service.check_lag(self.live))
+                self.assertFalse(service.awaiting_normal)
+
+    def test_deferred_rechecks_without_normal_sample(self):
+        self.assertTrue(lag.reserve(service.RUN/'lag-restarts.json',115))
+        self.assertFalse(self.confirm_at(130))
+        self.assertTrue(self.live.lag_blocked)
+        self.assertFalse(self.confirm_at(150))
+        with patch.object(service.time,'monotonic',return_value=310):
+            self.assertFalse(service.check_lag(self.live))  # stale confirmation
+        self.assertTrue(self.confirm_at(320))
+
+    def test_no_fast_repeat_when_recovery_unknown(self):
+        self.assertTrue(self.confirm_at(130))
+        self.assertFalse(self.confirm_at(340))
+        self.assertTrue(self.confirm_at(750))
+
+    def test_deferred_owner_changes(self):
+        self.assertTrue(lag.reserve(service.RUN/'lag-restarts.json',115))
+        self.assertFalse(self.confirm_at(130))
+        self.source.return_value='other'
+        self.assertFalse(self.confirm_at(350))
 
     def test_no_reconnect_on_bad_control(self):
         self.state.side_effect=TimeoutError

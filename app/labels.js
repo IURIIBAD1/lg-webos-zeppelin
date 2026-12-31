@@ -1,4 +1,8 @@
 var words={
+why_manual:['Изменена синхронизация на LG','LG sync controls changed'],
+why_deferred:['Повторная проверка задержки','Waiting to recheck delay'],
+why_resync:['Переподключение из-за задержки','Reconnecting after a delay'],
+why_synced:['Позиция потока в норме','Stream position back to normal'],
 events:['Журнал подключений','Connection history'],noEvents:['Сбоев подключения пока нет','No connection issues recorded'],
 waitingSpeaker:['Ожидание колонки','Waiting for speaker'],recovering:['Восстановление связи','Restoring connection'],
 why_starting:['Колонка готовится к воспроизведению','Speaker is getting ready'],

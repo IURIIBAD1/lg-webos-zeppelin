@@ -1,12 +1,12 @@
-# Zeppelin PRO 2.3.5 for LG webOS
+# Zeppelin PRO 2.3.6 for LG webOS
 
-[Русский](README.md) · **English** · [Download 2.3.5](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.3.5)
+[Русский](README.md) · **English** · [Download 2.3.6](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/tag/v2.3.6)
 
 ![Preview with simulated values](docs/home-en.png)
 
 Play audio from LG TV apps on a **Bowers & Wilkins Zeppelin Pro Edition** over your home network. Use the LG remote to control volume. The TV app lets you connect the speaker, toggle automatic startup and inspect network statistics.
 
-**Version 2.3.5 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
+**Version 2.3.6 · Stereo PCM · 24-bit / 48 kHz · RTP L24**
 
 This independent, experimental project runs a background service as root. It requires a compatible TV with Homebrew and root SSH access already configured. Review the code and check your hardware before installing. The app remembers your language choice. By default it uses Russian for Russian TV locales and English otherwise. This project is unaffiliated with LG and Bowers & Wilkins.
 
@@ -28,7 +28,7 @@ Automatic reconnection and volume control worked on the tested system. VK Video 
 
 1. Connect the TV and speaker to the same trusted IPv4 LAN. Allow local UPnP discovery. Audio is unencrypted. Keep ports private.
 2. On the TV, select **TV Speaker** as the sound output. Pause playback and disconnect other sources such as AirPlay from the Zeppelin. Set the speaker volume to a comfortable level.
-3. Save the [2.3.5 installer](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.5/Zeppelin-PRO-2.3.5.tar.gz) and its [SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.5/Zeppelin-PRO-2.3.5.tar.gz.sha256) in the same folder. Leave the installer archive compressed.
+3. Save the [2.3.6 installer](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.6/Zeppelin-PRO-2.3.6.tar.gz) and its [SHA-256 file](https://github.com/IURIIBAD1/lg-webos-zeppelin/releases/download/v2.3.6/Zeppelin-PRO-2.3.6.tar.gz.sha256) in the same folder. Leave the installer archive compressed.
 4. Open PowerShell in that folder. You need OpenSSH with `ssh` and `scp -O`. Run the following block and enter the TV address when prompted. Verify the TV's SSH host key on first connection. The installer does not need your Wi-Fi password.
 
 ```powershell
@@ -42,7 +42,7 @@ Only continue if you see user ID `0`, Python 3.9 or newer and `READY`. Homebrew 
 5. Run the entire block below in the same PowerShell window. It checks the archive before transferring it to the TV.
 
 ```powershell
-$file = 'Zeppelin-PRO-2.3.5.tar.gz'
+$file = 'Zeppelin-PRO-2.3.6.tar.gz'
 $expected = ((Get-Content -LiteralPath "$file.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 if ($expected -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 $stage = (ssh "root@$tv" 'umask 077; mktemp -d /tmp/zeppelin.XXXXXX') | Select-Object -Last 1
@@ -53,9 +53,18 @@ ssh "root@$tv" "cd $stage && tar -xzf $file && sh install.sh"
 if ($LASTEXITCODE -ne 0) { throw 'Installation failed. Check the TV audio output.' }
 ```
 
-Wait for `APP VERIFIED 2.3.5`. The installer verifies the payload and builds a private IPK. Installing without IP addresses clears the speaker selection, including when upgrading from 2.0.0, 2.1.0 or 2.1.1.
+Wait for `APP VERIFIED 2.3.6`. The installer verifies the payload and builds a private IPK. Installing without IP addresses clears the speaker selection, including when upgrading from 2.0.0, 2.1.0 or 2.1.1.
 
 6. Open **Home → Zeppelin PRO → Choose speaker**. Select the room with the LG remote. Play a video and listen for audio on Zeppelin.
+
+## New in 2.3.6
+
+- Kinopoisk and VK Video use RTP over TCP with a network clock and UDP fallback. In other apps, a confirmed UDP delay prompts a TCP recovery attempt for the current viewing session. Audio stays stereo 24-bit / 48 kHz PCM.
+- A third recovery in one hour is now possible. The minimum interval is three minutes, increasing to ten minutes after two attempts in half an hour or until recovery is confirmed. Each attempt requires fresh delay measurements and source checks. Reconnecting interrupts audio for a few seconds.
+- Changing AV Sync or Bypass on the same optical output keeps the stream connected. Manual adjustments take precedence during the session. Selecting another output still releases control to LG. After returning to TV Speaker, select Connect.
+- **Network → Connection history** includes recovery attempts and normal position readings after a restart. The receiver position helps detect large delays but cannot measure lip sync.
+
+To update from 2.2.0 through 2.3.5, select **Settings → Check for updates**.
 
 ## New in 2.3.5
 
@@ -81,7 +90,7 @@ The app monitors the speaker’s UPnP playback position. If the speaker falls pe
 
 After a 12-second warmup, the service normally checks position every 12 seconds while audio is present. Recovery requires two consistent groups of three second transitions with a four-second pause between groups. The 1.2-second threshold applies to the counter difference. Slow responses, pauses, a different source or inconclusive readings do not trigger recovery.
 
-Automatic attempts are at least 10 minutes apart and limited to two per hour within a single TV boot. After reconnecting, the service waits for a normal reading before allowing another automatic recovery. If the receiver does not provide usable data, playback continues as before.
+Versions 2.3.3 through 2.3.5 limited recovery to two attempts per hour. Version 2.3.6 replaces this limit with spaced retries and fresh measurements.
 
 From versions 2.2.0 through 2.3.2, open **Settings → Check for updates** and confirm installation. Pairing and autostart are preserved.
 
@@ -146,7 +155,7 @@ The service saves the LG sound settings and selects the optical output profile. 
 
 The sender reads stereo PCM through `arecord` and packs the top 24 bits of each 32-bit sample in network byte order. The lowest eight bits were zero on the tested TV. Source content and TV processing determine effective bit depth. Each RTP packet carries 4 ms of audio for a payload rate of 2.304 Mbit/s.
 
-UPnP starts playback. The default transport is RTP over UDP. VK Video can use interleaved TCP with fallback to UDP. The sender requests traffic priority on its own socket. The software leaves router settings and factory speaker DSP unchanged.
+UPnP starts playback. Kinopoisk and VK Video use interleaved TCP with UDP fallback. Other apps start with RTP over UDP. The sender requests traffic priority on its own socket. The software leaves router settings and factory speaker DSP unchanged.
 
 The control service listens on `127.0.0.1:18764`. Each installation gets a local token. Keep the generated IPK, installed service directory, backups and raw logs private.
 
@@ -168,7 +177,7 @@ ssh "root@$tv" 'python3 -B /var/lib/webosbrew/zeppelin-pcm24/manager.py disable'
 
 Look for `STOPPED RESTORED` and check the LG output. If restoration is pending, keep `restore.json` and try again when the TV is fully awake. Use **Подключить** to reconnect.
 
-Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-before-2.3.5` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
+Removing the tile leaves the service installed. Disabling playback retains the app, local panel and Homebrew hooks. On first installation the installer creates `/var/lib/webosbrew/zeppelin-pro-backup-before-2.3.6` for prior files. Its hooks are `65-zeppelin-pcm24` and `66-zeppelin-panel` under `/var/lib/webosbrew/init.d/`. Firmware and system libraries stay in place.
 
 ## Offline checks
 

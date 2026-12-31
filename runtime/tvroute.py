@@ -13,9 +13,21 @@ OPT='external_optical'
 SYNC={'avSyncBypassInput':'off','avSyncSpdif':'-100'}
 KP='com.685631.3411'
 KINOPROFILE='-45'
+manual_sync=None
+
+def valid_sync(sync):
+    if not isinstance(sync,dict) or set(sync)!=set(SYNC):return False
+    offset=sync['avSyncSpdif']
+    return (sync['avSyncBypassInput'] in ('on','off') and
+            type(offset) in (str,int) and str(offset) in {str(n) for n in range(-100,61)})
+
 def target():
     if not JOURNAL.exists():return SYNC.copy()
-    value=json.loads(JOURNAL.read_text()).get('chosen','-100')
+    saved=json.loads(JOURNAL.read_text())
+    if 'manual' in saved:
+        if not valid_sync(saved['manual']):raise RuntimeError('invalid manual sync')
+        return saved['manual']
+    value=saved.get('chosen','-100')
     if value not in ('-100',KINOPROFILE):raise RuntimeError('invalid profile')
     return dict(SYNC,avSyncSpdif=value)
 
@@ -44,6 +56,7 @@ def wanted(current):
     return current
 
 def adjust():
+    if manual_sync is not None:return
     prior=target()['avSyncSpdif']
     nxt=wanted(prior)
     if prior==nxt or not JOURNAL.exists() or not owns():return
@@ -109,17 +122,38 @@ def acquire():
     if JOURNAL.exists():raise RuntimeError('pending rollback')
     s=read()
     if not eligible(s):raise RuntimeError('different sound route')
+    if manual_sync is not None:
+        s['manual']=manual_sync.copy()
     save(s)
     setone('soundOutput',OPT,OUTPUT)
     wait_output(OPT)
     time.sleep(.5)
-    for k,v in SYNC.items():setone(k,v,MEDIA)
+    for k,v in s.get('manual',SYNC).items():setone(k,v,MEDIA)
     if not owns():raise RuntimeError('route verification')
     adjust()
     return s
 
 def owns():
     return actual()==OPT and values(SYNC,MEDIA)[0]==target()
+
+def accept_sync_change():
+    """Keep the live route if only the LG sync controls were changed."""
+    global manual_sync
+    if not JOURNAL.is_file() or actual()!=OPT:return False
+    if values(['soundOutput'],OUTPUT)[0].get('soundOutput')!=OPT:return False
+    sync,dimension=values(SYNC,MEDIA)
+    if dimension!=MEDIA or not valid_sync(sync) or actual()!=OPT:return False
+    previous=target()
+    if sync==previous:return True
+    s=json.loads(JOURNAL.read_text())
+    # Keep the new choices on release, restoring untouched controls as before.
+    for key in SYNC:
+        if sync[key]!=previous[key]:
+            s['sync'][key]=sync[key]
+    s['manual']=sync.copy()
+    save(s)
+    manual_sync=sync.copy()
+    return True
 
 def restore():
     if not JOURNAL.exists():return True

@@ -9,6 +9,60 @@ if sys.platform=='win32':sys.modules['fcntl']=types.SimpleNamespace()
 import pcmstream,remote,renderer,tvroute,service
 
 class Test(unittest.TestCase):
+    def test_manual_sync_keeps_stream_and_survives_repair(self):
+        state={'soundOutput':'tv_speaker','avSyncBypassInput':'on','avSyncSpdif':0}
+        def get(keys,dim=None):
+            return {k:state[k] for k in keys},(tvroute.OUTPUT if 'soundOutput' in keys else tvroute.MEDIA)
+        def set_value(k,v,dim):
+            state[k]=v
+        live=Mock(last=130.,rr_time=130.,transport='UDP',network_clock=None,uri='tv',manual_logged=False)
+        live.done.is_set.return_value=False
+        with tempfile.TemporaryDirectory() as td, \
+                patch.multiple(tvroute,JOURNAL=Path(td)/'restore.json',manual_sync=None,
+                    actual=lambda:state['soundOutput'],values=get,setone=set_value,power=lambda:'Active'), \
+                patch.multiple(service,session=(live,None,None),halted=False,guard=Mock(),status=Mock(),
+                    switch_transport=Mock(return_value=False),check_lag=Mock(return_value=False),
+                    current_volume=Mock(),log=Mock(),RUN=Path(td)), \
+                patch.object(service.bw,'state',return_value='PLAYING'),patch.object(service.bw,'source',return_value='tv'), \
+                patch.object(service,'finish') as stop,patch('time.sleep'),patch('time.monotonic',return_value=130.), \
+                patch.object(tvroute,'wanted',return_value='-45'):
+            tvroute.acquire()
+            for key,val in [('avSyncSpdif',60),('avSyncBypassInput','on')]:
+                state[key]=val
+                self.assertEqual(service.tick(),2)
+                self.assertEqual(state[key],val)
+                self.assertTrue(tvroute.owns())
+                self.assertFalse(service.halted)
+            stop.assert_not_called()
+            self.assertTrue(tvroute.restore())
+            self.assertEqual(state,{'soundOutput':'tv_speaker','avSyncBypassInput':'on','avSyncSpdif':60})
+            tvroute.acquire()
+            self.assertEqual(tvroute.target(),{'avSyncSpdif':60,'avSyncBypassInput':'on'})
+            state['soundOutput']='external_arc'
+            service.tick()
+            stop.assert_called_once()
+            self.assertTrue(service.halted)
+
+    def test_automatic_transport_and_fallback(self):
+        with tempfile.TemporaryDirectory() as td,patch.multiple(service,VK_TCP_FLAG=Path(td)/'enable',
+                tcp_failed=False,prefer_clock=False),patch.object(tvroute,'call') as app:
+            service.VK_TCP_FLAG.touch()
+            for name in ('vkvideo',tvroute.KP):
+                app.return_value={'appId':name}
+                self.assertEqual(service.preferred_transport(),'TCP')
+            service.tcp_failed=True
+            self.assertEqual(service.preferred_transport(),'UDP')
+            app.return_value={'appId':'youtube.leanback.v4'}
+            self.assertEqual(service.preferred_transport(),'UDP')
+            service.prefer_clock=True
+            self.assertEqual(service.preferred_transport(),'TCP')
+            service.tcp_failed=True
+            self.assertEqual(service.preferred_transport(),'UDP')
+
+    def test_out_of_range_sync_never_adopted(self):
+        for val in (-101,61,False,'15.2',None):
+            self.assertFalse(tvroute.valid_sync(dict(avSyncBypassInput='off',avSyncSpdif=val)))
+
     def test_video_profiles_and_restore(self):
         state={'soundOutput':'tv_speaker','avSyncBypassInput':'on','avSyncSpdif':'0'}
         orig=state.copy()

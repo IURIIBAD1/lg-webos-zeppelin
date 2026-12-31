@@ -11,6 +11,7 @@ VK_VIDEO='vkvideo'
 APP_MANAGER='com.webos.applicationManager/'
 SYSTEM_APPS={'com.webos.app.home','local.zeppelin.bridge'}
 tcp_failed=False
+prefer_clock=False
 pending_transport=None
 shutdown=threading.Event()
 halted=False
@@ -111,7 +112,7 @@ def preferred_transport(current='UDP'):
         app=tv.call(APP_MANAGER+'getForegroundAppInfo').get('appId')
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
         return current
-    if app==VK_VIDEO:
+    if prefer_clock or app in (VK_VIDEO,tv.KP):
         return 'UDP' if tcp_failed else 'TCP'
     if not app or app in SYSTEM_APPS:
         return current
@@ -220,7 +221,7 @@ def paired():
 
 
 def check_lag(live):
-    global awaiting_normal
+    global awaiting_normal, prefer_clock
     state,lag,at=live.lag.result
     now=time.monotonic()
     if not at or now-at>5 or at==live.lag_checked:return False
@@ -228,13 +229,19 @@ def check_lag(live):
     detail=live.transport+' '+str(round(lag*1000))+' ms' if lag is not None else live.transport
     if state=='normal' and lag is not None:
         live.lag_blocked=False
+        live.lag_retry_after=0.
         if awaiting_normal:
             log('lag_recovered',detail)
+            guard.note('synced')
             awaiting_normal=False
         elif not live.lag_logged:log('position_baseline',detail)
         live.lag_logged=True
     if state=='high' and not live.lag_blocked:log('lag_suspected',detail)
-    if state!='confirmed' or live.lag_blocked:return False
+    # A deferred decision must never latch until the end of the session.
+    # Only a NEW pair of measurements may retry, never a timer alone.
+    if state!='confirmed':return False
+    now=time.monotonic()
+    if now < getattr(live,'lag_retry_after',0.):return False
     # Recheck the exact URI and route just before stopping our own stream.
     try:
         if (pending_transport or shutdown.is_set() or live.done.is_set() or not tv.owns()
@@ -247,10 +254,19 @@ def check_lag(live):
     if (shutdown.is_set() or now-at>5 or not lagwatch.valid(live,now)
             or session is None or session[0] is not live or session[1].is_set()):
         return False
-    if awaiting_normal or not lagwatch.reserve(RUN/'lag-restarts.json',now):
+    if not lagwatch.reserve(RUN/'lag-restarts.json',now,awaiting_normal):
+        if not live.lag_blocked:
+            log('lag_deferred',detail)
+            guard.note('deferred')
         live.lag_blocked=True
-        log('lag_blocked',detail)
+        live.lag_retry_after=now+30
         return False
+    if live.transport=='UDP' and not tcp_failed and VK_TCP_FLAG.is_file():
+        prefer_clock=True
+    rr=getattr(live,'receiver',None) or {}
+    log('lag_context','%s lost=%s jitter=%s gap=%s xruns=%s' % (live.transport,
+        rr.get('lost'),rr.get('jitterMs'),getattr(live,'maxgap',None),getattr(live,'overruns',None)))
+    guard.note('resync')
     awaiting_normal=True
     log('lag_reconnect',detail)
     return True
@@ -261,11 +277,13 @@ def can_recover():
             and tv.power()=='Active' and tv.eligible(tv.read()) and not shutdown.is_set())
 
 def tick():
-    global halted
+    global halted, tcp_failed, prefer_clock, awaiting_normal
     state=tv.power()
     if state!='Active':
         guard.reset()
         halted=False
+        prefer_clock=tcp_failed=awaiting_normal=False
+        tv.manual_sync=None
         if session or tv.JOURNAL.exists():finish()
         status('standby')
         return 2.5
@@ -291,10 +309,16 @@ def tick():
         return 1
     live,_,_=session
     if not tv.owns():
-        halted=True
-        log('release','LG sound settings changed')
-        finish()
-        return .4
+        if tv.accept_sync_change():
+            if not getattr(live,'manual_logged',False):
+                log('sync_manual','LG sync controls changed')
+                guard.note('manual')
+                live.manual_logged=True
+        else:
+            halted=True
+            log('release','LG output changed')
+            finish()
+            return .4
     if live.done.is_set() or time.monotonic()-live.last>2.5:
         raise RuntimeError('capture or RTSP disconnected')
     if (live.network_clock and live.first and time.monotonic() - live.first > 16

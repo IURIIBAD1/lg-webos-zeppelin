@@ -66,7 +66,7 @@ function fit(){
 }
 window.addEventListener('resize',fit);fit();
 function online(){return d.phase==='streaming'||d.phase==='degraded';}
-function disconnect(){return online()||d.running&&d.phase!=='unpaired';}
+function disconnect(){return online()||d.running&&d.phase!=='unpaired'&&d.phase!=='released';}
 function num(v){return typeof v==='number'&&isFinite(v);}
 function fmt(n,p){return n.toFixed(p).replace('.',lang?'.':',');}
 function ms(n){return num(n)?fmt(n,1)+t('ms'):'—';}

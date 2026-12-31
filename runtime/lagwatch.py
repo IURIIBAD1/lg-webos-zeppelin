@@ -10,8 +10,9 @@ POLL = 12
 CONFIRM = 4
 HIGH = 1.20
 MAX_LAG = 5.0
-COOLDOWN = 600
-WINDOW = 3600
+COOLDOWN = 180
+BACKOFF = 600
+WINDOW = 1800
 
 
 def seconds(value):
@@ -110,8 +111,12 @@ class Monitor:
             delay = self.observe(state, lag, time.monotonic())
 
 
-def reserve(path, now):
-    """Persist a restart budget in the volatile run directory across worker restarts."""
+def reserve(path, now, awaiting_normal=False):
+    """Space retries without permanently disabling a stalled stream.
+
+    Only fresh confirmations may call this function. Two recent attempts or
+    the absence of a good baseline after a restart require a longer wait.
+    """
     try:
         try:
             events = json.loads(path.read_text())
@@ -120,7 +125,10 @@ def reserve(path, now):
         if not isinstance(events, list) or not all(type(v) in (float, int) and 0 <= v <= now for v in events):
             return False
         recent = [t for t in events if now-t < WINDOW]
-        if len(recent) >= 2 or any(now-t < COOLDOWN for t in recent):
+        delay = BACKOFF if awaiting_normal or len(recent) >= 2 else COOLDOWN
+        if any(now-t < delay for t in recent):
+            return False
+        if awaiting_normal and not events:
             return False
         tmp = path.with_suffix('.tmp')
         tmp.write_text(json.dumps(recent+[now]))
