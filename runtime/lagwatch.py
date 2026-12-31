@@ -23,12 +23,23 @@ def seconds(value):
     return h * 3600 + m * 60 + s
 
 
+def steady(live, now):
+    # Check recent packet cadence without moving the receiver's time origin.
+    # Six one-second checkpoints cover 5-6 seconds of 192-frame L24 packets.
+    points = getattr(live, 'rate_window', None)
+    if points is None:
+        return abs(live.n * .004 - (now-live.first)) < .25
+    stall = live.last_stall
+    if len(points) < 6 or (stall is not None and now-stall < 6):
+        return False
+    last, count = live.last, live.n
+    return all(abs((count-n)*.004 - (last-t)) < .15 for t,n in points)
+
+
 def valid(live, now):
-    # Both senders use 192 samples per 48 kHz RTP packet. Reject stalled capture
-    # or changing clocks instead of attributing a sender gap to the receiver.
     return (live.first > 0 and now-live.first >= WARMUP and not live.done.is_set()
             and now-live.last < .15 and live.last_signal > 0 and now-live.last_signal < 1.5
-            and abs(live.n * .004 - (now-live.first)) < .25)
+            and steady(live,now))
 
 
 def read_position(live, fetch):

@@ -23,14 +23,17 @@ def session():
 
 
 class Timing(unittest.TestCase):
-    def simulate(self, lag_seconds, frozen=False, phase=.05, uri=None, rtt=.018):
+    def simulate(self, lag_seconds, frozen=False, phase=.05, uri=None, rtt=.018, deficit=0):
         live=session()
         now=130+phase
         def advance(delta):
             nonlocal now
             now+=delta
             live.last=live.last_signal=now
-            live.n=round((now-live.first)*250)
+            live.n=round((now-live.first)*250)-deficit
+            if deficit:
+                live.last_stall=live.first+14
+                live.rate_window=tuple((now-i, live.n-i*250) for i in range(5,-1,-1))
         def fetch():
             stamp=now-live.first-lag_seconds
             advance(rtt)
@@ -66,6 +69,25 @@ class Timing(unittest.TestCase):
             self.assertFalse(lag.valid(live,130.))
         live=session()
         live.done.set()
+        self.assertFalse(lag.valid(live,130.))
+
+    def test_old_tcp_stall_does_not_disable_measurement(self):
+        for offset,expected in ((.21,'normal'),(1.84,'high')):
+            result,measured=self.simulate(offset,deficit=89)
+            self.assertEqual(result,expected)
+            self.assertAlmostEqual(measured,offset,delta=.13)
+
+    def test_recent_stall_and_unstable_rate_are_rejected(self):
+        live=session()
+        live.n-=89
+        live.rate_window=tuple((130-i,live.n-250*i) for i in range(5,-1,-1))
+        live.last_stall=128.
+        self.assertFalse(lag.valid(live,130.))
+        live.last_stall=122.
+        self.assertTrue(lag.valid(live,130.))
+        live.rate_window=live.rate_window[:-1]+((129.7,live.n),)
+        self.assertFalse(lag.valid(live,130.))
+        live.rate_window=()
         self.assertFalse(lag.valid(live,130.))
 
     def test_repeat_and_reset(self):

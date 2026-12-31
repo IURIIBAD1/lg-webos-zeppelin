@@ -85,6 +85,8 @@ class Live:
         self.worker=None
         self.n=self.nonzero=self.low=0
         self.last=0
+        self.rate_window=()
+        self.last_stall=None
         self.started=self.first=self.last_signal=0
         self.created=time.monotonic()
         self.receiver=None
@@ -154,6 +156,7 @@ class Live:
                 now=time.monotonic()
                 if self.last:
                     gap=round((now-self.last)*1000,2)
+                    if gap>=150:self.last_stall=now
                     self.late+=int(gap>12)
                     self.maxgap=max(self.maxgap,gap)
                     self.interval_max=max(self.interval_max,gap)
@@ -161,6 +164,8 @@ class Live:
                     self.first=now
                     self.started=time.time()
                 self.last=now
+                if self.n%250==0:
+                    self.rate_window=self.rate_window[-5:]+((now,self.n),)
                 if pcm.count(0)!=1152:
                     self.nonzero+=1
                     self.last_signal=now
